@@ -17,6 +17,7 @@ from discord import app_commands
 from discord.ext import tasks
 from aiohttp import web
 from tod_portal import TODPortal
+from applications import application_message, create_tables as create_application_tables, install_applications
 
 LOG = logging.getLogger("uiu")
 GOLD = 0xC6AC72
@@ -42,6 +43,7 @@ class Records:
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA secure_delete=ON')
+        create_application_tables(self.db)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS training_sessions(
                 id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
@@ -233,6 +235,13 @@ class Records:
         pattern = re.compile(r'(?<![0-9])' + re.escape(uid) + r'(?![0-9])')
         removed = '[removed]'
         with self.db:
+            self.db.execute('DELETE FROM staff_applications WHERE member_id=?', (uid,))
+            self.db.execute("DELETE FROM settings WHERE key IN ('application_reviewer_IA','application_reviewer_Moderator') AND value=?", (uid,))
+            for record in self.db.execute('SELECT id,answers FROM staff_applications').fetchall():
+                answers = json.loads(record['answers'])
+                cleaned = [pattern.sub(removed, answer) for answer in answers]
+                if cleaned != answers:
+                    self.db.execute('UPDATE staff_applications SET answers=? WHERE id=?', (json.dumps(cleaned), record['id']))
             for table in ('assignments', 'signups', 'attendance', 'privacy_requests', 'dossiers', 'credentials', 'training_signups', 'training_results'):
                 self.db.execute(f'DELETE FROM {table} WHERE member_id=?', (uid,))
             self.db.execute('UPDATE training_results SET recorded_by=? WHERE recorded_by=?',(removed,uid))
@@ -577,6 +586,9 @@ class UIUBot(discord.Client):
     async def on_ready(self):
         LOG.info("UIU bot ready. Commands synced to configured server.")
 
+    async def on_message(self, message):
+        await application_message(self, message)
+
     @tasks.loop(minutes=5)
     async def refresh_members(self):
         try:
@@ -753,6 +765,7 @@ def install_training_sessions(bot):
 
 
 def install_commands(bot):
+    install_applications(bot)
     announcements = app_commands.Group(name='announcement', description='Staff: publish updates to the public website', guild_only=True)
 
     @announcements.command(name='publish', description='Publish a title and message publicly on the website')
@@ -1164,6 +1177,7 @@ def install_commands(bot):
     async def help_command(interaction: discord.Interaction):
         await interaction.response.send_message(
             "**FBI UIU commands**\n`/promotion` — give a rank and optionally remove the old rank\n"
+            "`/apply` — apply for IA or Moderator in DMs. `/applications status` — check your application.\n"
             "`/case open` — create a case\n`/case close` — close with a resolution\n"
             "`/case reopen` — reopen a case\n`/case view` — read a case\n"
             "`/case list` — browse cases\n`/stats` — community counts\n\n"

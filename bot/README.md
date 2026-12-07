@@ -1,10 +1,10 @@
 # FBI UIU Discord bot
 
-Python 3.11 or newer. All bot logic is in `bot.py`.
+Python 3.11 or newer. The main entry point is `bot.py`.
 
 ## Hosting setup
 
-1. Upload `bot.py` and `requirements.txt` into the deployment's root Files folder.
+1. Upload `bot.py`, `applications.py`, `tod_portal.py` and `requirements.txt` into the deployment's root Files folder. On an existing host, retain its installed outfit portal files and data.
 2. In Startup choose Python and set Entry File / STARTUP_FILE to `bot.py`.
 3. Add Environment variables:
    - `DISCORD_TOKEN`: your bot token, entered privately in the host.
@@ -19,6 +19,12 @@ Python 3.11 or newer. All bot logic is in `bot.py`.
 Never paste tokens into bot.py, screenshots, chat or GitHub.
 
 ## Commands
+
+### Staff applications
+
+Members run `/apply` in the server and choose IA or Moderator. The bot DMs four questions one at a time, saves each reply and previews the full form. Reply `back` to edit, `cancel` to discard, or `submit` after the preview. Running `/apply` again resumes the draft, including after a restart. Members can track each position with `/applications status`.
+
+The server owner receives completed applications by DM by default. The owner can assign a different member for each position with `/applications reviewer`. The current reviewer and owner can use `/applications inbox`, `view` and `decide` privately in the server. If Discord blocks a DM, the submission remains in the inbox and the decision remains in the applicant's status. Decisions do not assign roles. Administrators can use the existing privacy erasure workflow for stored applications. Discord DM copies are handled separately.
 
 - `/promotion member new_rank reason [previous_rank]`: gives the new role and optionally removes the previous role. Requires Manage Roles, respects both the invoker's and bot's role hierarchy, and blocks self-promotion. Posts a promotion announcement in the configured channel and privately confirms the result.
 - `/case open title description`: creates a case and returns its numeric ID.
