@@ -10,10 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 import discord
 from discord import app_commands
+from desk_activities import AI_CHANNEL, SITE, brief_minutes, briefing
 
 
 IA_CHANNEL = 1579948285781741698
-AI_CHANNEL = 1579949493053558895
 MANAGER_ROLES = {
     1531277167089160253: "UIU Director",
     1531278108781445140: "Deputy Director",
@@ -23,7 +23,6 @@ MANAGER_ROLES = {
     1531725562790285364: "Moderator",
     1564353947899142265: "Head of Internal Affairs",
 }
-SITE = "https://s1nfullxst.github.io/FBI-UIU/"
 GUIDE = f"<{SITE}?page=unit#member-guide>"
 DEPARTMENT_GUIDE = f"<{SITE}?page=unit#departments>"
 DEPARTMENTS = {
@@ -210,6 +209,20 @@ def department_answer(dept, words):
 def respond(question, bot, previous=None):
     q = normalize(question)
     w = set(q.split())
+    interests = (("adv", {"sea","boats","seaops","diving","water","sailing","maritime","naval"}),
+                 ("pilots", {"flying","flight","helicopters","aircraft"}), ("moot", {"paranormal","anomalies","occult"}),
+                 ("finance", {"budget","budgeting","accounting"}), ("ia", {"conduct","impartiality"}),
+                 ("tod", {"ground","tactics","tactical"}))
+    picks = [d for d, terms in interests if w & terms]
+    if picks and w & {"like","enjoy","love","prefer","interested","fit","recommend","suits","into","want"}:
+        lines = [department_answer(d, {"join"}) + f" Its focus is {DEPARTMENTS[d][2]}." for d in picks[:2]]
+        if w & {"xbox","console","phone","mobile","pc","playstation","mic","microphone"}:
+            lines.append("UIU accepts PC, console and phone players. A mic is optional.")
+        return "\n".join(lines), picks[0]
+    if "case partner" in q or "case with a friend" in q:
+        return "Run `/case-partner` in UIU Desk and choose a partner. Open your separate clues in the investigation thread.", "trial"
+    if "after action" in q or "debrief" in w:
+        return "The host of a completed op can run `/debrief` in UIU Desk, edit the draft and publish the approved report.", "operations"
     if q in {"hi", "hey", "yo", "hello", "sup", "hey bot", "help", ""}:
         return ("Hey! Try “who leads ADV?”, “any news?” or “when’s the next op?”", previous)
     if q in {"thanks", "thank you", "ty", "thx", "cheers"}:
@@ -299,7 +312,15 @@ def member_answer(question, bot, user_id):
 
 STARTERS = ("I'm new, where do I start?", "Compare TOD and ADV", "Who leads IA?", "How do I join ADV?",
             "How do I apply for Moderator?", "When is the next operation?", "How do I host a training?",
-            "What's happening today?", "Any news?", "How many members do we have?", "What's my callsign?")
+            "What's happening today?", "Any news?", "How many members do we have?", "What's my callsign?",
+            "Brief me for 30 minutes", "I like sea ops. Which department fits?", "Try a case with a friend", "How do I debrief?")
+
+
+def desk_payload(bot, question, user_id):
+    minutes = brief_minutes(question)
+    if minutes is not None:
+        return briefing(bot, minutes)
+    return member_answer(question, bot, user_id), DeskOptions(bot)
 
 
 class DeskOptions(discord.ui.View):
@@ -315,9 +336,9 @@ class DeskOptions(discord.ui.View):
             await interaction.response.send_message(f"Open <#{AI_CHANNEL}> to use UIU Desk.", ephemeral=True)
             return
         choice = STARTERS[int(interaction.data["values"][0])]
-        text = member_answer(choice, self.bot, interaction.user.id)
+        text, view = desk_payload(self.bot, choice, interaction.user.id)
         await interaction.response.send_message(f"**{choice}**\n{text}",
-                                                allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True)
+                                                allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True, view=view)
 
 
 async def chat_message(bot, message):
@@ -325,8 +346,8 @@ async def chat_message(bot, message):
             or message.author.bot or message.webhook_id or not message.content):
         return
     question = re.sub(r"<@!?\d+>", "", message.content).strip()
-    await message.channel.send(member_answer(question, bot, message.author.id), allowed_mentions=discord.AllowedMentions.none(),
-                               suppress_embeds=True, view=DeskOptions(bot))
+    text, view = desk_payload(bot, question, message.author.id)
+    await message.channel.send(text, allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True, view=view)
 
 
 def install_assistant(bot):
@@ -338,8 +359,8 @@ def install_assistant(bot):
         if interaction.guild_id != bot.guild_id or interaction.channel_id != AI_CHANNEL:
             await interaction.response.send_message(f"Use `/ask` in <#{AI_CHANNEL}>.", ephemeral=True)
             return
-        await interaction.response.send_message(member_answer(question, bot, interaction.user.id), allowed_mentions=discord.AllowedMentions.none(),
-                                                suppress_embeds=True, view=DeskOptions(bot))
+        text, view = desk_payload(bot, question, interaction.user.id)
+        await interaction.response.send_message(text, allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True, view=view)
 
     @ask.autocomplete("question")
     async def suggest(interaction: discord.Interaction, current: str):

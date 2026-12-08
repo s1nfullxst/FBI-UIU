@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Literal
 
 import discord
@@ -66,6 +67,10 @@ def create_tables(db):
                           SELECT id,last_message < ? FROM staff_applications WHERE ia_message_id=0""", (IA_CHANNEL,))
         db.execute("""UPDATE staff_applications SET ia_private_answers=1 WHERE ia_private_answers=0
                       AND id IN (SELECT application_id FROM ia_delivery_queue WHERE notice_only=1)""")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ia_followups'").fetchone():
+            db.execute("CREATE TABLE ia_followups(application_id INTEGER PRIMARY KEY, question TEXT NOT NULL, answer TEXT)")
+            db.execute("""INSERT OR IGNORE INTO ia_delivery_queue(application_id,notice_only)
+                          SELECT id,ia_private_answers FROM staff_applications WHERE track='IA' AND status='pending'""")
 
 
 def dossier(row):
@@ -110,12 +115,59 @@ def authorized(bot, interaction, track):
 STATUS_LABEL = {"pending": "Awaiting review", "accepted": "Accepted", "declined": "Denied"}
 
 
+def suggest_question(answers):
+    evidence, conflict, summary = (answers + [""] * 4)[1:4]
+    if re.search(r"\b(evidence|logs?|proof|recordings?|screenshots?)\b", evidence, re.I):
+        return "If the record you checked supported only part of each witness’s account, how would you document what is still uncertain?"
+    if re.search(r"\b(friend|recuse|hand over|step aside|someone else)\b", conflict, re.I):
+        return "When handing a friend's case to another reviewer, what would you tell them and what would you leave out?"
+    if re.search(r"\b(private|confidential|staff|need.to.know)\b", summary, re.I):
+        return "How would you write one finding so an authorized reviewer can distinguish a confirmed fact from a witness's claim?"
+    return "Using a fictional example, what would you check first if two witnesses disagree, and what would make you revise your conclusion?"
+
+
+class SendQuestion(discord.ui.View):
+    def __init__(self, bot, application_id, reviewer, question):
+        super().__init__(timeout=300)
+        self.bot, self.application_id, self.reviewer, self.question = bot, application_id, reviewer, question
+
+    @discord.ui.button(label="Send to applicant", style=discord.ButtonStyle.primary)
+    async def send_question(self, interaction, button):
+        if (interaction.user.id != self.reviewer or interaction.channel_id != IA_CHANNEL
+                or not authorized(self.bot, interaction, "IA")):
+            await interaction.response.send_message("Only the requesting reviewer can send this question.", ephemeral=True)
+            return
+        db = self.bot.records.db
+        row = db.execute("SELECT member_id FROM staff_applications WHERE id=? AND track='IA' AND status='pending'",
+                         (self.application_id,)).fetchone()
+        if not row or row[0] == str(interaction.user.id):
+            await interaction.response.send_message("This application is unavailable for follow-up.", ephemeral=True)
+            return
+        with db:
+            reserved = db.execute("INSERT OR IGNORE INTO ia_followups(application_id,question) VALUES(?,?)",
+                                  (self.application_id, self.question)).rowcount
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        if not reserved:
+            text = "A follow-up was already requested on this application."
+        else:
+            delivered = await dm_member(interaction.guild, row[0], content=(
+                f"**IA follow-up · Application #{self.application_id}**\n{self.question}\n"
+                f"Reply here with `followup {self.application_id} your answer` (up to 600 characters). Only reviewers can read your response."))
+            if not delivered:
+                with db:
+                    db.execute("DELETE FROM ia_followups WHERE application_id=? AND answer IS NULL", (self.application_id,))
+            text = "Question sent. Open Follow-up on the card to check the reply." if delivered else "Their DMs are unavailable. You can try again."
+        await interaction.followup.send(text, ephemeral=True)
+
+
 class IAReview(discord.ui.View):
     def __init__(self, bot, *, private_answers=True, closed=False):
         super().__init__(timeout=None)
         self.bot = bot
         if not private_answers:
             self.remove_item(self.read)
+        if closed:
+            self.remove_item(self.followup)
         self.accept.disabled = self.deny.disabled = closed
 
     async def review(self, interaction, decision=None):
@@ -128,7 +180,17 @@ class IAReview(discord.ui.View):
         if row is None:
             await interaction.response.send_message("This review card is unavailable.", ephemeral=True)
         elif decision is None:
-            await interaction.response.send_message(embed=review_embed(row, False), ephemeral=True, allowed_mentions=NO_PINGS)
+            await interaction.response.send_message(embed=private_review(self.bot, row), ephemeral=True, allowed_mentions=NO_PINGS)
+        elif decision == "followup":
+            saved = self.bot.records.db.execute("SELECT question,answer FROM ia_followups WHERE application_id=?", (row["id"],)).fetchone()
+            if saved:
+                await interaction.response.send_message(f"**Question**\n{saved[0]}\n**Applicant reply**\n{saved[1] or 'Awaiting reply.'}",
+                                                        ephemeral=True, allowed_mentions=NO_PINGS)
+            elif row["status"] != "pending" or row["member_id"] == str(interaction.user.id):
+                await interaction.response.send_message("Only another reviewer can request a follow-up on an open application.", ephemeral=True)
+            else:
+                question = suggest_question(json.loads(row["answers"]))
+                await interaction.response.send_message(question, view=SendQuestion(self.bot, row["id"], interaction.user.id, question), ephemeral=True)
         else:
             await interaction.response.defer(ephemeral=True, thinking=True)
             try:
@@ -148,6 +210,17 @@ class IAReview(discord.ui.View):
     async def deny(self, interaction, button):
         await self.review(interaction, "declined")
 
+    @discord.ui.button(label="Suggest follow-up", style=discord.ButtonStyle.secondary, custom_id="uiu:ia:followup")
+    async def followup(self, interaction, button):
+        await self.review(interaction, "followup")
+
+
+def private_review(bot, row):
+    embed = review_embed(row, False)
+    extra = bot.records.db.execute("SELECT question,answer FROM ia_followups WHERE application_id=?", (row["id"],)).fetchone()
+    if extra:
+        embed.add_field(name=extra[0], value=extra[1] or "Awaiting reply.", inline=False)
+    return embed
 
 def review_embed(row, private_answers):
     if private_answers:
@@ -250,6 +323,18 @@ async def application_message(bot, message):
         return
     uid = str(message.author.id)
     db = bot.records.db
+    followup = re.fullmatch(r"followup\s+(\d{1,18})\s+(.+)", message.content.strip(), re.I | re.S)
+    if followup:
+        answer = followup[2].strip()
+        if not answer or len(answer.encode("utf-16-le")) // 2 > 600 or message.attachments:
+            await message.channel.send("Send one text answer of up to 600 characters.")
+            return
+        with db:
+            saved = db.execute("""UPDATE ia_followups SET answer=? WHERE application_id=? AND answer IS NULL
+                AND application_id IN (SELECT id FROM staff_applications WHERE member_id=? AND status='pending')""",
+                               (answer, int(followup[1]), uid)).rowcount
+        await message.channel.send("Your follow-up answer is saved for the IA reviewers." if saved else "No unanswered follow-up is available for that application.")
+        return
     row = db.execute("SELECT * FROM staff_applications WHERE member_id=? AND status='draft'", (uid,)).fetchone()
     if not row or message.id <= row["last_message"]:
         return
@@ -426,7 +511,7 @@ def install_applications(bot):
     @group.command(name="view", description="Reviewers: read a submitted application privately")
     async def view(interaction: discord.Interaction, application_id: int):
         row = review_record(interaction, application_id)
-        embed = dossier(row)
+        embed = private_review(bot, row) if row["track"] == "IA" else dossier(row)
         embed.description = f"Applicant <@{row['member_id']}> · {row['status']}"
         await interaction.response.send_message(embed=embed, ephemeral=True, allowed_mentions=NO_PINGS)
 

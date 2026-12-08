@@ -176,7 +176,8 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
             embed = call.kwargs["embed"]
             self.assertEqual(embed.title, f"Internal Affairs application #{case_id}")
             self.assertIn("View application", embed.description)
-            self.assertEqual([b.label for b in call.kwargs["view"].children], ["View application", "Accept", "Deny"])
+            labels = ["View application", "Accept", "Deny"] + (["Suggest follow-up"] if case_id == 1 else [])
+            self.assertEqual([b.label for b in call.kwargs["view"].children], labels)
             self.assertEqual(len(embed.fields), 0)
             self.assertNotIn("<@", embed.description)
         self.assertEqual(calls[2].kwargs["embed"].fields[0].value, "Private answer")
@@ -187,7 +188,7 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
             await self.reply(f"Answer {n}")
         await self.reply("submit")
         row = self.row()
-        self.assertEqual([b.label for b in self.ia_channel.send.await_args.kwargs["view"].children], ["Accept", "Deny"])
+        self.assertEqual([b.label for b in self.ia_channel.send.await_args.kwargs["view"].children], ["Accept", "Deny", "Suggest follow-up"])
         view = next(v for v in self.bot.persistent_views if isinstance(v, IAReview))
         def click(user):
             i = self.interaction(user)
@@ -233,6 +234,33 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         await self.command("decide", self.owner, 1, "accepted")
         self.assertEqual(self.last_edit.await_args.kwargs["embed"].footer.text, "Accepted")
         self.assertEqual(len(self.last_edit.await_args.kwargs["embed"].fields), 4)
+
+    async def test_followup_requires_reviewer_send_and_keeps_reply_private(self):
+        await self.command("apply", self.applicant, "IA")
+        for answer in ["Fairness", "I would gather evidence", "Recuse", "Summarize"]:
+            await self.reply(answer)
+        await self.reply("submit")
+        app = self.row()
+        def click(user):
+            i = self.interaction(user)
+            i.channel_id, i.message = IA_CHANNEL, SimpleNamespace(id=app["ia_message_id"])
+            return i
+        view = IAReview(self.bot)
+        i = click(self.owner)
+        await view.followup.callback(i)
+        self.assertIn("witness", i.response.send_message.await_args.args[0])
+        draft = i.response.send_message.await_args.kwargs["view"]
+        await draft.send_question.callback(click(self.reviewer))
+        self.assertEqual(self.applicant.send.await_count, 1)
+        await draft.send_question.callback(click(self.owner))
+        await draft.send_question.callback(click(self.owner))
+        self.assertEqual(self.applicant.send.await_count, 2)
+        await self.reply(f"followup {app['id']} Compare both accounts")
+        i = click(self.owner)
+        await view.followup.callback(i)
+        self.assertIn("Compare both accounts", i.response.send_message.await_args.args[0])
+        self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
+        self.ia_channel.send.assert_awaited_once()
 
     async def test_manager_roles(self):
         user = SimpleNamespace(id=500, guild_permissions=SimpleNamespace(manage_guild=False))

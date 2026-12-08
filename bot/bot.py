@@ -18,6 +18,7 @@ from discord.ext import tasks
 from aiohttp import web
 from tod_portal import TODPortal
 from applications import application_message, create_tables as create_application_tables, deliver_ia, install_applications
+from desk_activities import create_desk_tables, install_activities
 from server_assistant import AI_CHANNEL, IA_CHANNEL, MANAGER_ROLES, chat_message, has_manager_role, install_assistant
 
 LOG = logging.getLogger("uiu")
@@ -45,6 +46,7 @@ class Records:
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA secure_delete=ON')
         create_application_tables(self.db)
+        create_desk_tables(self.db)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS training_sessions(
                 id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
@@ -237,6 +239,15 @@ class Records:
         removed = '[removed]'
         with self.db:
             self.db.execute('DELETE FROM ia_delivery_queue WHERE application_id IN (SELECT id FROM staff_applications WHERE member_id=?)', (uid,))
+            self.db.execute('DELETE FROM partner_cases WHERE lead=? OR partner=?', (uid, uid))
+            self.db.execute('DELETE FROM operation_reports WHERE operation_id IN (SELECT id FROM operations WHERE created_by=?)', (uid,))
+            for report in self.db.execute('SELECT operation_id,summary,strength,improvement FROM operation_reports').fetchall():
+                values = [pattern.sub(removed, report[key]) for key in ('summary', 'strength', 'improvement')]
+                self.db.execute('UPDATE operation_reports SET summary=?,strength=?,improvement=? WHERE operation_id=?', (*values, report['operation_id']))
+            self.db.execute('DELETE FROM ia_followups WHERE application_id IN (SELECT id FROM staff_applications WHERE member_id=?)', (uid,))
+            for item in self.db.execute('SELECT application_id,answer FROM ia_followups WHERE answer IS NOT NULL').fetchall():
+                if pattern.search(item['answer']):
+                    self.db.execute('UPDATE ia_followups SET answer=? WHERE application_id=?', (pattern.sub(removed, item['answer']), item['application_id']))
             self.db.execute('DELETE FROM staff_applications WHERE member_id=?', (uid,))
             self.db.execute("DELETE FROM settings WHERE key IN ('application_reviewer_IA','application_reviewer_Moderator') AND value=?", (uid,))
             for record in self.db.execute('SELECT id,answers FROM staff_applications').fetchall():
@@ -600,6 +611,10 @@ class UIUBot(discord.Client):
                     perms = channel.permissions_for(guild.me)
                     send = perms.send_messages_in_threads if isinstance(channel, discord.Thread) else perms.send_messages
                     LOG.info("%s: view=%s send=%s embed=%s", name, perms.view_channel, send, perms.embed_links)
+                    if channel_id == AI_CHANNEL:
+                        LOG.info("Desk activities: create_threads=%s send_in_threads=%s commands=%s",
+                                 perms.create_public_threads, perms.send_messages_in_threads,
+                                 ", ".join(n for n in ("brief", "case-partner", "debrief") if self.tree.get_command(n)))
                 else:
                     LOG.warning("%s channel is unavailable", name)
             LOG.info("Manager roles found: %d/%d. Plain-text questions enabled: %s",
@@ -799,6 +814,7 @@ def install_training_sessions(bot):
 def install_commands(bot):
     install_applications(bot)
     install_assistant(bot)
+    install_activities(bot)
     announcements = app_commands.Group(name='announcement', description='Staff: publish updates to the public website', guild_only=True)
 
     @announcements.command(name='publish', description='Publish a title and message publicly on the website')
@@ -1228,7 +1244,7 @@ def install_commands(bot):
             "`/training award` / `revoke` / `list` - qualifications\n"
             "`/commendation award` / `revoke` / `list` - medals and recognition\n\n"
             "`/announcement publish` / `list` / `remove` - public website updates\n\n"
-            "`/ask` — ask the UIU Desk in its channel. Bot managers can review applications and use staff commands. Promotions require Manage Roles. "
+            "`/ask`, `/brief`, `/case-partner`, `/debrief` - UIU Desk and host reports. "
             "Promotion and operation announcements go to the configured channels; case details stay private.", ephemeral=True)
 
 
