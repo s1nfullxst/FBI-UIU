@@ -308,7 +308,7 @@ class DeskOptions(discord.ui.View):
         super().__init__(timeout=None)
         self.bot = bot
 
-    @discord.ui.select(custom_id="uiu:desk:topics:v1", placeholder="Pick a UIU question",
+    @discord.ui.select(custom_id="uiu:desk:topics:v1", placeholder="Pick a question to ask in this channel",
                        options=[discord.SelectOption(label=q, value=str(i)) for i, q in enumerate(STARTERS)])
     async def choose(self, interaction: discord.Interaction, selection: discord.ui.Select):
         if interaction.guild_id != self.bot.guild_id or interaction.channel_id != AI_CHANNEL:
@@ -316,7 +316,7 @@ class DeskOptions(discord.ui.View):
             return
         choice = STARTERS[int(interaction.data["values"][0])]
         text = member_answer(choice, self.bot, interaction.user.id)
-        await interaction.response.send_message(f"**{choice}**\n{text}", ephemeral=True,
+        await interaction.response.send_message(f"**{choice}**\n{text}",
                                                 allowed_mentions=discord.AllowedMentions.none(), suppress_embeds=True)
 
 

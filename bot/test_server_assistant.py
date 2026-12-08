@@ -47,13 +47,14 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Harbor call", answer("whats going on today", self.bot))
         self.assertIn("Harbor call", answer("events tomorrow", self.bot))
 
-    async def test_shortcut_replies_privately_and_checks_channel(self):
+    async def test_shortcut_posts_publicly_only_in_desk_channel(self):
         select = DeskOptions(self.bot).children[0]
         interaction = SimpleNamespace(guild_id=42, channel_id=AI_CHANNEL, user=SimpleNamespace(id=12),
                                       data={"values": [str(STARTERS.index("Any news?"))]}, response=AsyncMock())
         await select.callback(interaction)
         self.assertIn("Training change", interaction.response.send_message.await_args.args[0])
-        self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
+        self.assertFalse(interaction.response.send_message.await_args.kwargs.get("ephemeral", False))
         interaction.channel_id = 123
         await select.callback(interaction)
         self.assertNotIn("Training change", interaction.response.send_message.await_args.args[0])
+        self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
