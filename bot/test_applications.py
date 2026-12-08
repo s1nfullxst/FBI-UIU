@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 from discord import app_commands
-from applications import QUESTIONS, create_tables, deliver_ia
+from applications import IAReview, QUESTIONS, create_tables, deliver_ia
 from bot import Records, UIUBot, install_commands, staff_check, case_check
 from server_assistant import AI_CHANNEL, IA_CHANNEL, MANAGER_ROLES, answer
 
@@ -28,11 +28,16 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
                                      fetch_member=AsyncMock(side_effect=members.__getitem__))
         self.bot.get_guild = Mock(return_value=self.guild)
         self.ia_channel = Mock(spec=discord.TextChannel, id=IA_CHANNEL, guild=self.guild)
-        self.ia_channel.send = AsyncMock()
+        self.ia_channel.send = AsyncMock(side_effect=lambda **kw: SimpleNamespace(id=kw["nonce"] + 1000))
+        self.ia_channel.get_partial_message.side_effect = lambda mid: SimpleNamespace(edit=self.edit_card(mid))
         self.bot.get_channel = Mock(return_value=self.ia_channel)
         self.channel = Mock(spec=discord.DMChannel)
         self.channel.send = AsyncMock()
         self.seq = 100
+
+    def edit_card(self, message_id):
+        self.last_edit = AsyncMock(return_value=SimpleNamespace(id=message_id))
+        return self.last_edit
 
     def interaction(self, user):
         return SimpleNamespace(user=user, guild=self.guild, response=AsyncMock(), followup=AsyncMock())
@@ -141,6 +146,7 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         self.records = Records(self.path)
         self.bot.records = self.records
         self.ia_channel.send.side_effect = None
+        self.ia_channel.send.return_value = SimpleNamespace(id=500)
         await deliver_ia(self.bot)
         await deliver_ia(self.bot)
         self.assertEqual(self.ia_channel.send.await_count, 2)
@@ -169,10 +175,64 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         for case_id, call in zip((1, 2), calls[:2]):
             embed = call.kwargs["embed"]
             self.assertEqual(embed.title, f"Internal Affairs application #{case_id}")
-            self.assertIn(f"/applications view application_id:{case_id}", embed.description)
+            self.assertIn("View application", embed.description)
+            self.assertEqual([b.label for b in call.kwargs["view"].children], ["View application", "Accept", "Deny"])
             self.assertEqual(len(embed.fields), 0)
             self.assertNotIn("<@", embed.description)
         self.assertEqual(calls[2].kwargs["embed"].fields[0].value, "Private answer")
+
+    async def test_buttons_restore_check_reviewer_and_only_decide_once(self):
+        await self.command("apply", self.applicant, "IA")
+        for n in range(4):
+            await self.reply(f"Answer {n}")
+        await self.reply("submit")
+        row = self.row()
+        self.assertEqual([b.label for b in self.ia_channel.send.await_args.kwargs["view"].children], ["Accept", "Deny"])
+        view = next(v for v in self.bot.persistent_views if isinstance(v, IAReview))
+        def click(user):
+            i = self.interaction(user)
+            i.channel_id, i.message = IA_CHANNEL, SimpleNamespace(id=row["ia_message_id"])
+            return i
+        denied = click(self.reviewer)
+        await view.accept.callback(denied)
+        self.assertTrue(denied.response.send_message.await_args.kwargs["ephemeral"])
+        self.applicant.roles = [SimpleNamespace(id=next(iter(MANAGER_ROLES)))]
+        await view.deny.callback(click(self.applicant))
+        self.assertEqual(self.row()["status"], "pending")
+        detail = click(self.owner)
+        await view.read.callback(detail)
+        self.assertTrue(detail.response.send_message.await_args.kwargs["ephemeral"])
+        self.assertEqual(len(detail.response.send_message.await_args.kwargs["embed"].fields), 4)
+        await view.deny.callback(click(self.owner))
+        await view.accept.callback(click(self.owner))
+        self.assertEqual(self.row()["status"], "declined")
+        self.assertEqual(self.applicant.send.await_count, 2)  # start DM and one decision
+        self.assertEqual(self.last_edit.await_args.kwargs["embed"].footer.text, "Denied")
+        self.assertTrue(all(b.disabled for b in self.last_edit.await_args.kwargs["view"].children))
+
+    async def test_migration_edits_existing_card_and_only_applicant_can_share(self):
+        db = self.records.db
+        with db:
+            db.execute("INSERT INTO staff_applications(member_id,track,status,answers,last_message,ia_message_id,ia_private_answers) "
+                       "VALUES(?,'IA','pending',?,10,0,1)", (str(self.applicant.id), '["A","B","C","D"]'))
+            db.execute("INSERT INTO ia_delivery_queue VALUES(1,1)")
+        async def history(**kwargs):
+            yield SimpleNamespace(author=SimpleNamespace(id=400), id=321, embeds=[discord.Embed(title="Internal Affairs application #1")])
+        self.bot._connection.user = SimpleNamespace(id=400)
+        self.ia_channel.history = history
+        await deliver_ia(self.bot)
+        self.ia_channel.send.assert_not_awaited()
+        self.assertEqual(self.row()["ia_message_id"], 321)
+        self.assertEqual(len(self.last_edit.await_args.kwargs["embed"].fields), 0)
+        await self.command("share", self.owner, 1, True)
+        await self.command("share", self.applicant, 1, False)
+        self.assertEqual(self.row()["ia_private_answers"], 1)
+        await self.command("share", self.applicant, 1, True)
+        self.assertEqual(len(self.last_edit.await_args.kwargs["embed"].fields), 4)
+        self.assertEqual(self.row()["ia_private_answers"], 0)
+        await self.command("decide", self.owner, 1, "accepted")
+        self.assertEqual(self.last_edit.await_args.kwargs["embed"].footer.text, "Accepted")
+        self.assertEqual(len(self.last_edit.await_args.kwargs["embed"].fields), 4)
 
     async def test_manager_roles(self):
         user = SimpleNamespace(id=500, guild_permissions=SimpleNamespace(manage_guild=False))

@@ -54,6 +54,18 @@ def create_tables(db):
                 SELECT id, 1 FROM staff_applications
                 WHERE track='IA' AND status!='draft' AND last_message > 0 AND last_message < ?
             """, (IA_CHANNEL,))
+        columns = db.execute("PRAGMA table_info(staff_applications)").fetchall()
+        if not any(column[1] == "ia_message_id" for column in columns):
+            db.execute("ALTER TABLE staff_applications ADD COLUMN ia_message_id INTEGER")
+            db.execute("ALTER TABLE staff_applications ADD COLUMN ia_private_answers INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE UNIQUE INDEX ia_review_message ON staff_applications(ia_message_id) WHERE ia_message_id > 0")
+            # Zero marks cards posted by a version which did not store their Discord IDs.
+            db.execute("""UPDATE staff_applications SET ia_message_id=0 WHERE track='IA' AND status!='draft'
+                          AND id NOT IN (SELECT application_id FROM ia_delivery_queue)""")
+            db.execute("""INSERT INTO ia_delivery_queue(application_id, notice_only)
+                          SELECT id,last_message < ? FROM staff_applications WHERE ia_message_id=0""", (IA_CHANNEL,))
+        db.execute("""UPDATE staff_applications SET ia_private_answers=1 WHERE ia_private_answers=0
+                      AND id IN (SELECT application_id FROM ia_delivery_queue WHERE notice_only=1)""")
 
 
 def dossier(row):
@@ -89,6 +101,107 @@ async def dm_member(guild, uid, **payload):
         return False
 
 
+def authorized(bot, interaction, track):
+    return (interaction.guild is not None and interaction.guild.id == bot.guild_id
+            and (interaction.user.id in (interaction.guild.owner_id, reviewer_id(bot, interaction.guild, track))
+                 or has_manager_role(interaction.user)))
+
+
+STATUS_LABEL = {"pending": "Awaiting review", "accepted": "Accepted", "declined": "Denied"}
+
+
+class IAReview(discord.ui.View):
+    def __init__(self, bot, *, private_answers=True, closed=False):
+        super().__init__(timeout=None)
+        self.bot = bot
+        if not private_answers:
+            self.remove_item(self.read)
+        self.accept.disabled = self.deny.disabled = closed
+
+    async def review(self, interaction, decision=None):
+        if interaction.channel_id != IA_CHANNEL or not authorized(self.bot, interaction, "IA"):
+            await interaction.response.send_message("Only authorized IA reviewers can use these buttons.", ephemeral=True)
+            return
+        row = self.bot.records.db.execute(
+            "SELECT * FROM staff_applications WHERE ia_message_id=? AND track='IA' AND status!='draft'",
+            (interaction.message.id,)).fetchone()
+        if row is None:
+            await interaction.response.send_message("This review card is unavailable.", ephemeral=True)
+        elif decision is None:
+            await interaction.response.send_message(embed=review_embed(row, False), ephemeral=True, allowed_mentions=NO_PINGS)
+        else:
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            try:
+                await decide_application(self.bot, interaction, row, decision)
+            except ValueError as exc:
+                await interaction.followup.send(str(exc), ephemeral=True)
+
+    @discord.ui.button(label="View application", style=discord.ButtonStyle.secondary, custom_id="uiu:ia:read")
+    async def read(self, interaction, button):
+        await self.review(interaction)
+
+    @discord.ui.button(label="Accept", style=discord.ButtonStyle.success, custom_id="uiu:ia:accept")
+    async def accept(self, interaction, button):
+        await self.review(interaction, "accepted")
+
+    @discord.ui.button(label="Deny", style=discord.ButtonStyle.danger, custom_id="uiu:ia:deny")
+    async def deny(self, interaction, button):
+        await self.review(interaction, "declined")
+
+
+def review_embed(row, private_answers):
+    if private_answers:
+        embed = discord.Embed(title=f"Internal Affairs application #{row['id']}",
+                              description="Select **View application** to read the applicant and all four answers privately.")
+    else:
+        embed = dossier(row)
+        embed.description = f"Applicant <@{row['member_id']}>"
+    embed.color = {"pending": 0xC6AC72, "accepted": 0x35834B, "declined": 0xC54343}[row["status"]]
+    embed.set_footer(text=STATUS_LABEL[row["status"]])
+    return embed
+
+
+async def decide_application(bot, interaction, row, decision):
+    if not authorized(bot, interaction, row["track"]):
+        raise ValueError("Reviewer access required.")
+    if str(interaction.user.id) == row["member_id"]:
+        raise ValueError("Another reviewer must decide your application.")
+    application_id = row["id"]
+    db = bot.records.db
+    with db:
+        changed = db.execute("UPDATE staff_applications SET status=? WHERE id=? AND status='pending'",
+                             (decision, application_id)).rowcount
+        if not changed:
+            raise ValueError("This application already has a decision.")
+        if row["track"] == "IA":
+            db.execute("INSERT OR IGNORE INTO ia_delivery_queue(application_id,notice_only) VALUES(?,?)",
+                       (application_id, row["ia_private_answers"]))
+    sent = await dm_member(interaction.guild, row["member_id"],
+                           content=f"Your {TRACKS[row['track']]} application **#{application_id}** was **{decision}**.")
+    if row["track"] == "IA":
+        await deliver_ia(bot)
+    delivery = "Applicant notified by DM." if sent else "Their DMs are unavailable. They can check `/applications status`."
+    await interaction.followup.send(f"**{STATUS_LABEL[decision]}** · Application #{application_id}. {delivery}", ephemeral=True)
+
+
+async def locate_review_cards(bot, channel, db):
+    missing = {f"Internal Affairs application #{r[0]}": r[0] for r in
+               db.execute("SELECT id FROM staff_applications WHERE ia_message_id=0")}
+    if not missing:
+        return
+    async for post in channel.history(limit=None, after=discord.Object(id=IA_CHANNEL), oldest_first=False):
+        if post.author.id == bot.user.id and post.embeds:
+            application_id = missing.pop(post.embeds[0].title, None)
+            if application_id is not None:
+                with db:
+                    db.execute("UPDATE staff_applications SET ia_message_id=? WHERE id=?", (post.id, application_id))
+                if not missing:
+                    break
+    with db:
+        db.executemany("UPDATE staff_applications SET ia_message_id=NULL WHERE id=?",
+                       ((application_id,) for application_id in missing.values()))
+
+
 async def deliver_ia(bot):
     async with bot.ia_delivery_lock:
         db = bot.records.db
@@ -100,19 +213,31 @@ async def deliver_ia(bot):
             if not isinstance(channel, (discord.TextChannel, discord.Thread)) or channel.guild.id != bot.guild_id:
                 LOG.warning("IA delivery queued: configured channel is unavailable in this server")
                 return
+            await locate_review_cards(bot, channel, db)
             for entry in ids:
                 row = db.execute("SELECT * FROM staff_applications WHERE id=? AND track='IA' AND status!='draft'",
                                  (entry[0],)).fetchone()
                 if row is not None:
-                    if entry["notice_only"]:
-                        embed = discord.Embed(title=f"Internal Affairs application #{row['id']}", color=0xC6AC72,
-                                              description="Submitted before this channel opened. Authorized reviewers can "
-                                                          f"read the saved answers with `/applications view application_id:{row['id']}`.")
+                    card = dict(embed=review_embed(row, entry["notice_only"]), allowed_mentions=NO_PINGS,
+                                view=IAReview(bot, private_answers=entry["notice_only"], closed=row["status"] != "pending"))
+                    if row["ia_message_id"]:
+                        try:
+                            posted = await channel.get_partial_message(row["ia_message_id"]).edit(**card)
+                        except discord.NotFound as exc:
+                            if exc.code != 10008:
+                                raise
+                            posted = await channel.send(**card, nonce=row["last_message"])
                     else:
-                        embed = dossier(row)
-                        embed.description = f"Applicant <@{row['member_id']}> · Review using `/applications decide`."
-                    posted = await channel.send(embed=embed, nonce=row["last_message"], allowed_mentions=NO_PINGS)
-                    LOG.info("IA application #%d delivered to channel %d as message %s", row["id"], channel.id, posted.id)
+                        posted = await channel.send(**card, nonce=row["last_message"])
+                    LOG.info("IA review card #%d synced: %s (%s), message %s", row["id"], row["status"],
+                             ", ".join(item.label for item in card["view"].children), posted.id)
+                    with db:
+                        db.execute("UPDATE staff_applications SET ia_message_id=? WHERE id=?", (posted.id, row["id"]))
+                        # A decision can land while Discord is sending the previous card.
+                        db.execute("""DELETE FROM ia_delivery_queue WHERE application_id=? AND notice_only=? AND EXISTS
+                                      (SELECT 1 FROM staff_applications WHERE id=? AND status=?)""",
+                                   (row["id"], entry["notice_only"], row["id"], row["status"]))
+                    continue
                 with db:
                     db.execute("DELETE FROM ia_delivery_queue WHERE application_id=?", (entry[0],))
         except discord.HTTPException as exc:
@@ -193,6 +318,7 @@ async def application_message(bot, message):
 
 def install_applications(bot):
     db = bot.records.db
+    bot.add_view(IAReview(bot))
     counts = db.execute("""
         SELECT COUNT(CASE WHEN status='draft' AND json_array_length(answers) < ? THEN 1 END),
                COUNT(CASE WHEN status='draft' AND json_array_length(answers) = ? THEN 1 END),
@@ -241,6 +367,26 @@ def install_applications(bot):
 
     group = app_commands.Group(name="applications", description="Check or review staff applications", guild_only=True)
 
+    @group.command(name="share", description="Show your previously private IA answers on your review channel card")
+    @app_commands.describe(application_id="Your submitted IA application", confirm="Publish all four answers in the IA review channel")
+    async def share(interaction: discord.Interaction, application_id: int, confirm: bool):
+        if not confirm:
+            await interaction.response.send_message("Your answers stay private. Choose True to share them in the IA review channel.",
+                                                    ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        with db:
+            changed = db.execute("""UPDATE staff_applications SET ia_private_answers=0 WHERE id=? AND member_id=?
+                                    AND track='IA' AND status!='draft' AND ia_private_answers=1""",
+                                 (application_id, str(interaction.user.id))).rowcount
+            if changed:
+                db.execute("INSERT OR REPLACE INTO ia_delivery_queue(application_id,notice_only) VALUES(?,0)", (application_id,))
+        if not changed:
+            await interaction.followup.send("You have no private IA submission with that number to share.", ephemeral=True)
+            return
+        await deliver_ia(bot)
+        await interaction.followup.send(f"Sharing enabled for application #{application_id} in <#{IA_CHANNEL}>.", ephemeral=True)
+
     @group.command(name="status", description="Check your latest application for each position")
     async def status(interaction: discord.Interaction):
         lines = []
@@ -250,10 +396,6 @@ def install_applications(bot):
             if row:
                 lines.append(f"{label} #{row['id']} · {row['status']}")
         await interaction.response.send_message("\n".join(lines) or "You haven't started an application yet.", ephemeral=True)
-
-    def authorized(interaction, track):
-        return (interaction.user.id in (interaction.guild.owner_id, reviewer_id(bot, interaction.guild, track))
-                or has_manager_role(interaction.user))
 
     @group.command(name="reviewer", description="Server owner: assign a reviewer for one position")
     async def reviewer(interaction: discord.Interaction, position: Track, member: discord.Member):
@@ -267,7 +409,7 @@ def install_applications(bot):
 
     @group.command(name="inbox", description="Reviewers: show pending applications for one position")
     async def inbox(interaction: discord.Interaction, position: Track, page: app_commands.Range[int, 1, 100000] = 1):
-        if not authorized(interaction, position):
+        if not authorized(bot, interaction, position):
             raise app_commands.CheckFailure("Reviewer access required")
         rows = db.execute("SELECT id,member_id FROM staff_applications WHERE track=? AND status='pending' "
                           "ORDER BY id LIMIT 15 OFFSET ?", (position, (page - 1) * 15))
@@ -277,7 +419,7 @@ def install_applications(bot):
 
     def review_record(interaction, application_id):
         row = db.execute("SELECT * FROM staff_applications WHERE id=? AND status!='draft'", (application_id,)).fetchone()
-        if row is None or not authorized(interaction, row["track"]):
+        if row is None or not authorized(bot, interaction, row["track"]):
             raise ValueError("No submitted application with that ID is available to you.")
         return row
 
@@ -292,16 +434,6 @@ def install_applications(bot):
     async def decide(interaction: discord.Interaction, application_id: int, decision: Literal["accepted", "declined"]):
         await interaction.response.defer(ephemeral=True, thinking=True)
         row = review_record(interaction, application_id)
-        if str(interaction.user.id) == row["member_id"]:
-            raise ValueError("Another reviewer must decide your application.")
-        with db:
-            changed = db.execute("UPDATE staff_applications SET status=? WHERE id=? AND status='pending'",
-                                 (decision, application_id)).rowcount
-        if not changed:
-            raise ValueError("This application already has a decision.")
-        sent = await dm_member(interaction.guild, row["member_id"],
-                               content=f"Your {TRACKS[row['track']]} application **#{application_id}** was **{decision}**.")
-        delivery = "Applicant notified by DM." if sent else "Their DMs are unavailable. They can check `/applications status`."
-        await interaction.followup.send(f"Decision saved. {delivery}", ephemeral=True)
+        await decide_application(bot, interaction, row, decision)
 
     bot.tree.add_command(group)
