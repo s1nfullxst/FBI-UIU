@@ -28,7 +28,7 @@ New IA submissions go to channel `1579948285781741698`. Failed sends are queued 
 
 ### UIU Desk and bot managers
 
-In channel `1579949493053558895`, use `/ask` or mention the bot with a question. Ordinary messages also work when the Discord application has Message Content Intent enabled. The local retrieval model matches questions to server information and reads the public upcoming schedule. It runs without a provider key. Other channels and threads receive no public AI replies.
+In channel `1579949493053558895`, use `/ask` or mention the bot with a question. Ordinary messages also work when the Discord application has Message Content Intent enabled. The local retrieval model understands common chat abbreviations, looks up department contacts and joining instructions, compares departments, and answers about public announcements, aggregate counts and upcoming events. Try “any news?”, “compare TOD and ADV” or “what’s happening today?”. Today and tomorrow use UTC; event timestamps display in the viewer’s time zone. The last matched topic is available to the same member for three minutes for follow-up questions. The question picker replies privately, and /ask suggests sample questions as you type. It runs without a provider key. Other channels and threads receive no public AI replies.
 
 Bot manager roles are UIU Director, Deputy Director, Admin, Internal Affairs, Senior Moderator, Moderator and Head of Internal Affairs. They can use staff and case commands and review applications. Discord permissions still govern administrative setup, privacy erasure, backups and promotions.
 
