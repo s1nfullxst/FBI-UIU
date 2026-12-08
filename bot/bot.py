@@ -17,7 +17,8 @@ from discord import app_commands
 from discord.ext import tasks
 from aiohttp import web
 from tod_portal import TODPortal
-from applications import application_message, create_tables as create_application_tables, install_applications
+from applications import application_message, create_tables as create_application_tables, deliver_ia, install_applications
+from server_assistant import AI_CHANNEL, IA_CHANNEL, MANAGER_ROLES, chat_message, has_manager_role, install_assistant
 
 LOG = logging.getLogger("uiu")
 GOLD = 0xC6AC72
@@ -235,6 +236,7 @@ class Records:
         pattern = re.compile(r'(?<![0-9])' + re.escape(uid) + r'(?![0-9])')
         removed = '[removed]'
         with self.db:
+            self.db.execute('DELETE FROM ia_delivery_queue WHERE application_id IN (SELECT id FROM staff_applications WHERE member_id=?)', (uid,))
             self.db.execute('DELETE FROM staff_applications WHERE member_id=?', (uid,))
             self.db.execute("DELETE FROM settings WHERE key IN ('application_reviewer_IA','application_reviewer_Moderator') AND value=?", (uid,))
             for record in self.db.execute('SELECT id,answers FROM staff_applications').fetchall():
@@ -554,6 +556,7 @@ class UIUBot(discord.Client):
     def __init__(self, guild_id, records):
         intents = discord.Intents.default()
         intents.members = True
+        self.gateway_intents = intents
         super().__init__(intents=intents, member_cache_flags=discord.MemberCacheFlags.none(),
                          chunk_guilds_at_startup=False, allowed_mentions=discord.AllowedMentions.none())
         self.guild_id = guild_id
@@ -564,8 +567,11 @@ class UIUBot(discord.Client):
         self.member_updated_at = None
         self.runner = None
         self.promotion_lock = asyncio.Lock()
+        self.ia_delivery_lock = asyncio.Lock()
 
     async def setup_hook(self):
+        flags = self.application.flags
+        self.gateway_intents.message_content = flags.gateway_message_content or flags.gateway_message_content_limited
         # Restore callbacks for old announcement buttons, including closed operations.
         for row in self.records.db.execute('SELECT id FROM operations'):
             self.add_view(OperationSignup(self, row['id']))
@@ -581,13 +587,38 @@ class UIUBot(discord.Client):
         await self.runner.setup()
         await web.TCPSite(self.runner, "0.0.0.0", port).start()
         self.refresh_members.start()
+        self.retry_ia_deliveries.start()
         LOG.info("Stats HTTP server listening on port %s", port)
 
     async def on_ready(self):
         LOG.info("UIU bot ready. Commands synced to configured server.")
+        guild = self.get_guild(self.guild_id)
+        if guild and guild.me:
+            for name, channel_id in (("IA reviews", IA_CHANNEL), ("UIU Desk", AI_CHANNEL)):
+                channel = guild.get_channel_or_thread(channel_id)
+                if isinstance(channel, (discord.TextChannel, discord.Thread)):
+                    perms = channel.permissions_for(guild.me)
+                    send = perms.send_messages_in_threads if isinstance(channel, discord.Thread) else perms.send_messages
+                    LOG.info("%s: view=%s send=%s embed=%s", name, perms.view_channel, send, perms.embed_links)
+                else:
+                    LOG.warning("%s channel is unavailable", name)
+            LOG.info("Manager roles found: %d/%d. Plain-text questions enabled: %s",
+                     sum(guild.get_role(role_id) is not None for role_id in MANAGER_ROLES),
+                     len(MANAGER_ROLES), self.intents.message_content)
 
     async def on_message(self, message):
-        await application_message(self, message)
+        if message.guild is None:
+            await application_message(self, message)
+        else:
+            await chat_message(self, message)
+
+    @tasks.loop(minutes=1)
+    async def retry_ia_deliveries(self):
+        await deliver_ia(self)
+
+    @retry_ia_deliveries.before_loop
+    async def before_ia_deliveries(self):
+        await self.wait_until_ready()
 
     @tasks.loop(minutes=5)
     async def refresh_members(self):
@@ -663,6 +694,7 @@ class UIUBot(discord.Client):
 
     async def close(self):
         self.refresh_members.cancel()
+        self.retry_ia_deliveries.cancel()
         if self.runner:
             await self.runner.cleanup()
         await super().close()
@@ -678,7 +710,7 @@ async def case_check(interaction):
     member = await interaction.guild.fetch_member(interaction.user.id)
     roles = {r.id for r in member.roles}
     staff_role = int(os.getenv("STAFF_ROLE_ID") or "0")
-    if member.guild_permissions.manage_guild or staff_role in roles or case_manager_role_id() in roles:
+    if member.guild_permissions.manage_guild or staff_role in roles or case_manager_role_id() in roles or has_manager_role(member):
         return True
     raise app_commands.CheckFailure("Case Manager, configured staff role or Manage Server required")
 
@@ -688,7 +720,7 @@ async def staff_check(interaction):
         raise app_commands.CheckFailure("Server only")
     member = await interaction.guild.fetch_member(interaction.user.id)
     staff_role_id = int(os.getenv("STAFF_ROLE_ID") or "0")
-    if member.guild_permissions.manage_guild or (staff_role_id and any(r.id == staff_role_id for r in member.roles)):
+    if member.guild_permissions.manage_guild or has_manager_role(member) or (staff_role_id and any(r.id == staff_role_id for r in member.roles)):
         return True
     raise app_commands.CheckFailure("Manage Server or configured staff role required")
 
@@ -766,6 +798,7 @@ def install_training_sessions(bot):
 
 def install_commands(bot):
     install_applications(bot)
+    install_assistant(bot)
     announcements = app_commands.Group(name='announcement', description='Staff: publish updates to the public website', guild_only=True)
 
     @announcements.command(name='publish', description='Publish a title and message publicly on the website')
@@ -1195,7 +1228,7 @@ def install_commands(bot):
             "`/training award` / `revoke` / `list` - qualifications\n"
             "`/commendation award` / `revoke` / `list` - medals and recognition\n\n"
             "`/announcement publish` / `list` / `remove` - public website updates\n\n"
-            "Cases also allow the Case Manager role. Operation changes require Manage Server or the configured staff role. Promotions require Manage Roles. "
+            "`/ask` — ask the UIU Desk in its channel. Bot managers can review applications and use staff commands. Promotions require Manage Roles. "
             "Promotion and operation announcements go to the configured channels; case details stay private.", ephemeral=True)
 
 

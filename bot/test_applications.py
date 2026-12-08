@@ -6,8 +6,9 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 from discord import app_commands
-from applications import QUESTIONS
-from bot import Records, UIUBot, install_commands
+from applications import QUESTIONS, deliver_ia
+from bot import Records, UIUBot, install_commands, staff_check, case_check
+from server_assistant import AI_CHANNEL, IA_CHANNEL, MANAGER_ROLES, answer
 
 
 class ApplicationTests(unittest.IsolatedAsyncioTestCase):
@@ -26,6 +27,9 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         self.guild = SimpleNamespace(id=42, name="Test UIU", owner_id=self.owner.id,
                                      fetch_member=AsyncMock(side_effect=members.__getitem__))
         self.bot.get_guild = Mock(return_value=self.guild)
+        self.ia_channel = Mock(spec=discord.TextChannel, id=IA_CHANNEL, guild=self.guild)
+        self.ia_channel.send = AsyncMock()
+        self.bot.get_channel = Mock(return_value=self.ia_channel)
         self.channel = Mock(spec=discord.DMChannel)
         self.channel.send = AsyncMock()
         self.seq = 100
@@ -60,7 +64,10 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
             row = self.row()
             self.assertEqual(row["status"], "pending")
             target = self.reviewer if track == "IA" else self.owner
-            self.assertEqual(len(target.send.await_args.kwargs["embed"].fields), 4)
+            recipient = self.ia_channel if track == "IA" else self.owner
+            self.assertEqual(len(recipient.send.await_args.kwargs["embed"].fields), 4)
+            self.ia_channel.send.assert_awaited_once()
+            self.reviewer.send.assert_not_awaited()
             await self.command("apply", self.applicant, track)
             self.assertEqual(self.row()["id"], row["id"])
             with self.assertRaises((ValueError, app_commands.CheckFailure)):
@@ -121,3 +128,58 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         self.applicant.send.side_effect = forbidden
         await self.command("decide", self.owner, application_id, "declined")
         self.assertEqual(self.row()["status"], "declined")
+
+    async def test_persistent_retry(self):
+        self.ia_channel.send.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "channel")
+        await self.command("apply", self.applicant, "IA")
+        for _ in QUESTIONS["IA"]:
+            await self.reply("example")
+        await self.reply("submit")
+        first_nonce = self.ia_channel.send.await_args.kwargs["nonce"]
+        self.records.db.close()
+        self.records = Records(self.path)
+        self.bot.records = self.records
+        self.ia_channel.send.side_effect = None
+        await deliver_ia(self.bot)
+        await deliver_ia(self.bot)
+        self.assertEqual(self.ia_channel.send.await_count, 2)
+        self.assertEqual(self.ia_channel.send.await_args.kwargs["nonce"], first_nonce)
+        self.bot.get_channel.assert_called_with(IA_CHANNEL)
+
+    async def test_manager_roles(self):
+        user = SimpleNamespace(id=500, guild_permissions=SimpleNamespace(manage_guild=False))
+        interaction = self.interaction(user)
+        interaction.client = self.bot
+        self.guild.fetch_member = AsyncMock(return_value=user)
+        for role_id in MANAGER_ROLES:
+            user.roles = [SimpleNamespace(id=role_id)]
+            self.assertTrue(await staff_check(interaction))
+            self.assertTrue(await case_check(interaction))
+            await self.command("inbox", user, "IA")
+            await self.command("inbox", user, "Moderator")
+            with self.assertRaises(app_commands.CheckFailure):
+                await self.command("reviewer", user, "IA", self.reviewer)
+        user.roles = []
+        with self.assertRaises(app_commands.CheckFailure):
+            await self.command("inbox", user, "IA")
+
+    async def test_ai_boundaries_and_server_answers(self):
+        channel = SimpleNamespace(id=AI_CHANNEL, send=AsyncMock())
+        msg = SimpleNamespace(channel=channel, guild=self.guild, author=self.applicant, webhook_id=None,
+                              content="How do I apply for IA?")
+        await self.bot.on_message(msg)
+        self.assertIn("/apply", channel.send.await_args.args[0])
+        for changed in ({"guild": SimpleNamespace(id=99)}, {"webhook_id": 1}, {"author": SimpleNamespace(bot=True)}):
+            await self.bot.on_message(SimpleNamespace(**(vars(msg) | changed)))
+        channel.id = IA_CHANNEL
+        await self.bot.on_message(msg)
+        channel.send.assert_awaited_once()
+        cmd = self.bot.tree.get_command("ask")
+        interaction = self.interaction(self.applicant)
+        interaction.guild_id, interaction.channel_id = self.guild.id, IA_CHANNEL
+        await cmd.callback(interaction, "What is ADV?")
+        self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
+        interaction.channel_id = AI_CHANNEL
+        await cmd.callback(interaction, "What is ADV?")
+        self.assertIn("Vermont", interaction.response.send_message.await_args.args[0])
+        self.assertIn("/operation list", answer("when is the next operation", self.bot))

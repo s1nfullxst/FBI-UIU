@@ -7,6 +7,7 @@ from typing import Literal
 
 import discord
 from discord import app_commands
+from server_assistant import IA_CHANNEL, has_manager_role
 
 
 TRACKS = {"IA": "Internal Affairs", "Moderator": "Moderator"}
@@ -39,6 +40,7 @@ def create_tables(db):
             ON staff_applications(member_id) WHERE status='draft';
         CREATE UNIQUE INDEX IF NOT EXISTS staff_application_pending
             ON staff_applications(member_id,track) WHERE status='pending';
+        CREATE TABLE IF NOT EXISTS ia_delivery_queue(application_id INTEGER PRIMARY KEY);
     """)
 
 
@@ -53,7 +55,8 @@ def prompt(row):
     answers = json.loads(row["answers"])
     questions = QUESTIONS[row["track"]]
     if len(answers) == len(questions):
-        return {"content": "Check your answers. Type `submit` to send them to the reviewer, "
+        destination = f"the IA review channel <#{IA_CHANNEL}>" if row["track"] == "IA" else "the Moderator reviewer"
+        return {"content": f"Check your answers. Type `submit` to send them to {destination}, "
                            "`back` to change your last answer, or `cancel` to discard this draft.",
                 "embed": dossier(row)}
     return {"content": f"**{TRACKS[row['track']]} · {len(answers) + 1}/{len(questions)}**\n"
@@ -71,6 +74,30 @@ async def dm_member(guild, uid, **payload):
         return True
     except discord.HTTPException:
         return False
+
+
+async def deliver_ia(bot):
+    async with bot.ia_delivery_lock:
+        db = bot.records.db
+        ids = db.execute("SELECT application_id FROM ia_delivery_queue ORDER BY application_id LIMIT 30").fetchall()
+        if not ids:
+            return
+        try:
+            channel = bot.get_channel(IA_CHANNEL) or await bot.fetch_channel(IA_CHANNEL)
+            if not isinstance(channel, (discord.TextChannel, discord.Thread)) or channel.guild.id != bot.guild_id:
+                LOG.warning("IA delivery queued: configured channel is unavailable in this server")
+                return
+            for entry in ids:
+                row = db.execute("SELECT * FROM staff_applications WHERE id=? AND track='IA' AND status!='draft'",
+                                 (entry[0],)).fetchone()
+                if row is not None:
+                    embed = dossier(row)
+                    embed.description = f"Applicant <@{row['member_id']}> · Review using `/applications decide`."
+                    await channel.send(embed=embed, nonce=row["last_message"], allowed_mentions=NO_PINGS)
+                with db:
+                    db.execute("DELETE FROM ia_delivery_queue WHERE application_id=?", (entry[0],))
+        except discord.HTTPException as exc:
+            LOG.warning("IA application delivery queued for retry (Discord HTTP %s)", exc.status)
 
 
 async def application_message(bot, message):
@@ -109,13 +136,18 @@ async def application_message(bot, message):
                 "UPDATE staff_applications SET status='pending', last_message=? "
                 "WHERE id=? AND status='draft' AND last_message=?",
                 (message.id, row["id"], row["last_message"])).rowcount
+            if updated and track == "IA":
+                db.execute("INSERT INTO ia_delivery_queue VALUES(?)", (row["id"],))
         if not updated:
             return
-        embed = dossier(row)
-        embed.description = f"Applicant <@{uid}> · ID `{uid}`\nReview with `/applications decide` in the server."
-        delivered = await dm_member(guild, reviewer_id(bot, guild, track), embed=embed)
-        if not delivered:
-            LOG.warning("Reviewer DM unavailable for application %s; saved to inbox", row["id"])
+        if track == "IA":
+            await deliver_ia(bot)
+        else:
+            embed = dossier(row)
+            embed.description = f"Applicant <@{uid}> · ID `{uid}`\nReview with `/applications decide` in the server."
+            delivered = await dm_member(guild, reviewer_id(bot, guild, track), embed=embed)
+            if not delivered:
+                LOG.warning("Reviewer DM unavailable for application %s; saved to inbox", row["id"])
         await message.channel.send(f"Application **#{row['id']}** was submitted. Check `/applications status` in the server.")
         return
     if command == "back" and answers:
@@ -159,9 +191,11 @@ def install_applications(bot):
                                     (uid, position)).lastrowid
             row = db.execute("SELECT * FROM staff_applications WHERE id=?", (new_id,)).fetchone()
         payload = prompt(row)
+        audience = (f"Submitting posts your answers in the IA review channel <#{IA_CHANNEL}>." if position == "IA"
+                    else "Submitting sends your answers to the Moderator reviewer.")
         payload["content"] = (f"**{interaction.guild.name} · {TRACKS[position]} application**\n"
                               "Use fictional examples and keep personal details out. Your draft saves as you reply. "
-                              "Only submit when you're ready for staff to read it.\n\n" + payload["content"])
+                              f"{audience} Bot managers can review submissions.\n\n" + payload["content"])
         try:
             await interaction.user.send(**payload, allowed_mentions=NO_PINGS)
         except discord.HTTPException:
@@ -186,16 +220,17 @@ def install_applications(bot):
         await interaction.response.send_message("\n".join(lines) or "You haven't started an application yet.", ephemeral=True)
 
     def authorized(interaction, track):
-        return interaction.user.id in (interaction.guild.owner_id, reviewer_id(bot, interaction.guild, track))
+        return (interaction.user.id in (interaction.guild.owner_id, reviewer_id(bot, interaction.guild, track))
+                or has_manager_role(interaction.user))
 
-    @group.command(name="reviewer", description="Server owner: choose who receives applications for one position")
+    @group.command(name="reviewer", description="Server owner: assign a reviewer for one position")
     async def reviewer(interaction: discord.Interaction, position: Track, member: discord.Member):
         if interaction.user.id != interaction.guild.owner_id:
             raise app_commands.CheckFailure("Only the server owner can assign reviewers")
         if member.bot:
             raise ValueError("Choose a human reviewer.")
         bot.records.setting(f"application_reviewer_{position}", member.id)
-        await interaction.response.send_message(f"{member.mention} will receive {TRACKS[position]} applications.",
+        await interaction.response.send_message(f"{member.mention} can review {TRACKS[position]} applications.",
                                                 allowed_mentions=NO_PINGS, ephemeral=True)
 
     @group.command(name="inbox", description="Reviewers: show pending applications for one position")
