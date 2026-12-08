@@ -42,6 +42,18 @@ def create_tables(db):
             ON staff_applications(member_id,track) WHERE status='pending';
         CREATE TABLE IF NOT EXISTS ia_delivery_queue(application_id INTEGER PRIMARY KEY);
     """)
+    # Older applicants agreed to share answers with their reviewer by DM.
+    # Their submission snowflakes predate the review channel itself.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        columns = db.execute("PRAGMA table_info(ia_delivery_queue)").fetchall()
+        if not any(column[1] == "notice_only" for column in columns):
+            db.execute("ALTER TABLE ia_delivery_queue ADD COLUMN notice_only INTEGER NOT NULL DEFAULT 0")
+            db.execute("""
+                INSERT OR IGNORE INTO ia_delivery_queue(application_id, notice_only)
+                SELECT id, 1 FROM staff_applications
+                WHERE track='IA' AND status!='draft' AND last_message > 0 AND last_message < ?
+            """, (IA_CHANNEL,))
 
 
 def dossier(row):
@@ -56,8 +68,9 @@ def prompt(row):
     questions = QUESTIONS[row["track"]]
     if len(answers) == len(questions):
         destination = f"the IA review channel <#{IA_CHANNEL}>" if row["track"] == "IA" else "the Moderator reviewer"
-        return {"content": f"Check your answers. Type `submit` to send them to {destination}, "
-                           "`back` to change your last answer, or `cancel` to discard this draft.",
+        return {"content": f"**Final step: reply `submit` to send your application to {destination}.**\n"
+                           "Your four answers are saved as a draft. Type `back` to edit the last answer "
+                           "or `cancel` to discard the draft.",
                 "embed": dossier(row)}
     return {"content": f"**{TRACKS[row['track']]} · {len(answers) + 1}/{len(questions)}**\n"
                        f"{questions[len(answers)]}\nReply in text. Type `back` or `cancel` at any time."}
@@ -79,7 +92,7 @@ async def dm_member(guild, uid, **payload):
 async def deliver_ia(bot):
     async with bot.ia_delivery_lock:
         db = bot.records.db
-        ids = db.execute("SELECT application_id FROM ia_delivery_queue ORDER BY application_id LIMIT 30").fetchall()
+        ids = db.execute("SELECT application_id,notice_only FROM ia_delivery_queue ORDER BY application_id LIMIT 30").fetchall()
         if not ids:
             return
         try:
@@ -91,13 +104,20 @@ async def deliver_ia(bot):
                 row = db.execute("SELECT * FROM staff_applications WHERE id=? AND track='IA' AND status!='draft'",
                                  (entry[0],)).fetchone()
                 if row is not None:
-                    embed = dossier(row)
-                    embed.description = f"Applicant <@{row['member_id']}> · Review using `/applications decide`."
-                    await channel.send(embed=embed, nonce=row["last_message"], allowed_mentions=NO_PINGS)
+                    if entry["notice_only"]:
+                        embed = discord.Embed(title=f"Internal Affairs application #{row['id']}", color=0xC6AC72,
+                                              description="Submitted before this channel opened. Authorized reviewers can "
+                                                          f"read the saved answers with `/applications view application_id:{row['id']}`.")
+                    else:
+                        embed = dossier(row)
+                        embed.description = f"Applicant <@{row['member_id']}> · Review using `/applications decide`."
+                    posted = await channel.send(embed=embed, nonce=row["last_message"], allowed_mentions=NO_PINGS)
+                    LOG.info("IA application #%d delivered to channel %d as message %s", row["id"], channel.id, posted.id)
                 with db:
                     db.execute("DELETE FROM ia_delivery_queue WHERE application_id=?", (entry[0],))
         except discord.HTTPException as exc:
-            LOG.warning("IA application delivery queued for retry (Discord HTTP %s)", exc.status)
+            LOG.warning("IA application delivery queued for retry in channel %d (Discord HTTP %s, code %s)",
+                        IA_CHANNEL, exc.status, exc.code)
 
 
 async def application_message(bot, message):
@@ -137,18 +157,22 @@ async def application_message(bot, message):
                 "WHERE id=? AND status='draft' AND last_message=?",
                 (message.id, row["id"], row["last_message"])).rowcount
             if updated and track == "IA":
-                db.execute("INSERT INTO ia_delivery_queue VALUES(?)", (row["id"],))
+                db.execute("INSERT INTO ia_delivery_queue(application_id) VALUES(?)", (row["id"],))
         if not updated:
             return
         if track == "IA":
             await deliver_ia(bot)
+            queued = db.execute("SELECT 1 FROM ia_delivery_queue WHERE application_id=?", (row["id"],)).fetchone()
+            receipt = ("Saved for review. Channel delivery is delayed and will retry automatically."
+                       if queued else f"Delivered to the IA review channel <#{IA_CHANNEL}>.")
         else:
             embed = dossier(row)
             embed.description = f"Applicant <@{uid}> · ID `{uid}`\nReview with `/applications decide` in the server."
             delivered = await dm_member(guild, reviewer_id(bot, guild, track), embed=embed)
             if not delivered:
                 LOG.warning("Reviewer DM unavailable for application %s; saved to inbox", row["id"])
-        await message.channel.send(f"Application **#{row['id']}** was submitted. Check `/applications status` in the server.")
+            receipt = "Check `/applications status` in the server."
+        await message.channel.send(f"Application **#{row['id']}** was submitted. {receipt}")
         return
     if command == "back" and answers:
         answers.pop()
@@ -169,6 +193,14 @@ async def application_message(bot, message):
 
 def install_applications(bot):
     db = bot.records.db
+    counts = db.execute("""
+        SELECT COUNT(CASE WHEN status='draft' AND json_array_length(answers) < ? THEN 1 END),
+               COUNT(CASE WHEN status='draft' AND json_array_length(answers) = ? THEN 1 END),
+               COUNT(CASE WHEN status!='draft' THEN 1 END),
+               (SELECT COUNT(*) FROM ia_delivery_queue)
+        FROM staff_applications WHERE track='IA'
+    """, (len(QUESTIONS["IA"]), len(QUESTIONS["IA"]))).fetchone()
+    LOG.info("IA application totals: answering=%d awaiting_submit=%d submitted=%d queued=%d", *counts)
 
     @bot.tree.command(name="apply", description="Start or resume an Internal Affairs or Moderator application in DMs")
     @app_commands.guild_only()

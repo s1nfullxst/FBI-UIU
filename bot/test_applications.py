@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import discord
 from discord import app_commands
-from applications import QUESTIONS, deliver_ia
+from applications import QUESTIONS, create_tables, deliver_ia
 from bot import Records, UIUBot, install_commands, staff_check, case_check
 from server_assistant import AI_CHANNEL, IA_CHANNEL, MANAGER_ROLES, answer
 
@@ -135,6 +135,7 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         for _ in QUESTIONS["IA"]:
             await self.reply("example")
         await self.reply("submit")
+        self.assertIn("delayed", self.channel.send.await_args.args[0])
         first_nonce = self.ia_channel.send.await_args.kwargs["nonce"]
         self.records.db.close()
         self.records = Records(self.path)
@@ -145,6 +146,33 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.ia_channel.send.await_count, 2)
         self.assertEqual(self.ia_channel.send.await_args.kwargs["nonce"], first_nonce)
         self.bot.get_channel.assert_called_with(IA_CHANNEL)
+
+    async def test_pre_channel_submissions_get_one_private_review_notice(self):
+        db = self.records.db
+        with db:
+            db.execute("DROP TABLE ia_delivery_queue")
+            db.execute("CREATE TABLE ia_delivery_queue(application_id INTEGER PRIMARY KEY)")
+            for index, (track, status, message) in enumerate((
+                ("IA", "pending", IA_CHANNEL - 10), ("IA", "accepted", IA_CHANNEL - 9),
+                ("Moderator", "pending", IA_CHANNEL - 8), ("IA", "draft", IA_CHANNEL - 7),
+                ("IA", "pending", IA_CHANNEL + 1), ("IA", "pending", IA_CHANNEL + 2),
+            ), 1):
+                db.execute("INSERT INTO staff_applications(id,member_id,track,status,last_message,answers) "
+                           "VALUES(?,?,?,?,?,?)", (index, str(index), track, status, message, '["Private answer"]'))
+            db.execute("INSERT INTO ia_delivery_queue VALUES(6)")
+        create_tables(db)
+        await deliver_ia(self.bot)
+        create_tables(db)
+        await deliver_ia(self.bot)
+        calls = self.ia_channel.send.await_args_list
+        self.assertEqual(len(calls), 3)
+        for case_id, call in zip((1, 2), calls[:2]):
+            embed = call.kwargs["embed"]
+            self.assertEqual(embed.title, f"Internal Affairs application #{case_id}")
+            self.assertIn(f"/applications view application_id:{case_id}", embed.description)
+            self.assertEqual(len(embed.fields), 0)
+            self.assertNotIn("<@", embed.description)
+        self.assertEqual(calls[2].kwargs["embed"].fields[0].value, "Private answer")
 
     async def test_manager_roles(self):
         user = SimpleNamespace(id=500, guild_permissions=SimpleNamespace(manage_guild=False))
