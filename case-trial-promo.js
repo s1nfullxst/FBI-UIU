@@ -1,9 +1,7 @@
 /* Public fictional investigation experience for prospective members. */
 (() => {
   'use strict';
-  const style = document.createElement('style');
-  style.textContent = '.trial-promo{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:25px;margin:24px 0;border:1px solid var(--line);border-top:2px solid var(--gold);background:var(--panel)}.trial-promo h3{font:28px Georgia,serif;margin:10px 0}.trial-promo p{font-size:14px;margin:8px 0;color:var(--muted);max-width:700px}.trial-promo .mono{font-size:10px}.trial-promo a{white-space:nowrap}.trial-promo .trial-fineprint{font-size:12px}@media(max-width:700px){.trial-promo{grid-template-columns:1fr;gap:14px;padding:21px}.trial-promo a{justify-self:start}}';
-  document.head.append(style);
+
   for (const [id, promoId] of [['member-guide','investigation-trial'], ['recruitment','recruitment-trial']]) {
     const section = document.getElementById(id);
     if (!section || document.getElementById(promoId)) continue;
@@ -13,9 +11,9 @@
     const copy = document.createElement('div');
     const label = document.createElement('span');
     label.className = 'mono';
-    label.textContent = 'TRY AN INVESTIGATION / NO SIGN-IN';
+    label.textContent = 'TR-017  /  PRACTICE CASE';
     const title = document.createElement('h3');
-    title.textContent = 'Could you solve The Second Tide?';
+    title.textContent = 'The Second Tide';
     const description = document.createElement('p');
     description.textContent = 'Inspect eight fictional evidence files, challenge a witness account and reconstruct the timeline of a maritime anomaly. Get a feel for UIU casework before deciding whether to join.';
     const note = document.createElement('p');
@@ -24,7 +22,7 @@
     const link = document.createElement('a');
     link.href = './case-trial.html';
     link.className = 'button';
-    link.textContent = 'TRY THE CASE →';
+    link.textContent = 'Try the case →';
     copy.append(label, title, description, note);
     card.append(copy, link);
     const anchor = section.querySelector('.section-head') || section.querySelector('h2')?.nextElementSibling;
