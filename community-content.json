@@ -35,7 +35,38 @@
       "status": "open",
       "note": "Recruitment is open for ADV, the maritime equivalent of TOD. Contact andreix / GOI-21 in Discord for requirements and how to apply.",
       "updated_at": "2026-11-08"
+    },
+    {
+      "department": "TAU",
+      "status": "unconfirmed",
+      "note": "Team details and recruitment information will be announced later."
     }
   ],
-  "gallery": []
+  "gallery": [
+    {
+      "src": "./assets/uiu/mountain-airfield.webp",
+      "caption": "UIU helicopter at the mountain airfield",
+      "category": "Operations"
+    },
+    {
+      "src": "./assets/uiu/river-flight.webp",
+      "caption": "Flight over the river valley",
+      "category": "Operations"
+    },
+    {
+      "src": "./assets/uiu/briefing-room.webp",
+      "caption": "Inside the briefing room",
+      "category": "Training"
+    },
+    {
+      "src": "./assets/uiu/autumn-patrol.webp",
+      "caption": "Autumn patrol",
+      "category": "Operations"
+    },
+    {
+      "src": "./assets/uiu/hidden-hell.webp",
+      "caption": "Operation Hidden Hell",
+      "category": "Operations"
+    }
+  ]
 }
