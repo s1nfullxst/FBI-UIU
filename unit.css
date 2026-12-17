@@ -92,7 +92,6 @@ body .button.secondary:hover,.portal a.button.secondary:link:hover{border-color:
 }
 .seal-motion{
  aspect-ratio:1;position:absolute;width:min(34.6vw,510px);left:calc(50% + min(23.6vw,348px));top:49%;translate:-50% -50%;
- transition:transform .65s cubic-bezier(.15,.55,.3,1)
 }
 .seal{background:var(--seal) center/100% no-repeat;clip-path:circle(47% at 49.8% 48.1%);filter:saturate(.66) sepia(.12) brightness(1.15);opacity:.92;transform:translate(.2%,2%);box-shadow:0 10px 36px #0006}
 .ticks{inset:-4%;border-radius:50%;background:repeating-conic-gradient(#9ccfcd 0 .16deg,transparent .16deg 2deg);mask-image:radial-gradient(circle closest-side,transparent 96.6%,black 97%,black 99.3%,transparent 99.5%);opacity:.67}
@@ -683,19 +682,6 @@ body .button.secondary:hover,.portal a.button.secondary:link:hover{color:var(--g
  .team-links{gap:12px}
  .team-links a{padding-left:12px}
 }
-/* Move only the artwork. Keep the hero text and compass headings upright. */
-@keyframes seal-float{
- 0%,100%{translate:-50% -50%}
- 25%{translate:-48.9% -51.9%}
- 50%{translate:-49.7% -50%}
- 75%{translate:-51.1% -48.1%}
-}
-@keyframes compass-turn{to{transform:rotate(1turn)}}
-@keyframes contour-drift{
- from{transform:translate3d(-29px,-13px,0)}
- to{transform:translate3d(29px,13px,0)}
-}
-.seal-ground:before{inset:-18px -34px}
 .seal-motion .ticks{
  opacity:.9;
  background:
@@ -707,39 +693,17 @@ body .button.secondary:hover,.portal a.button.secondary:link:hover{color:var(--g
  background:conic-gradient(from 8deg,transparent 0deg,#77f0d7 59deg,transparent 59.4deg 185deg,#77f0d7aa 205deg,transparent 205.5deg);
  mask-image:radial-gradient(circle closest-side,transparent calc(100% - 2px),black calc(100% - 1.5px));
 }
-/* The script enables these only after checking reduced motion and the local choice. */
-#overview[data-animate] .seal-motion{animation:seal-float 9s ease-in-out infinite !important}
-#overview[data-animate] .ticks{animation:compass-turn 42s linear infinite !important}
-#overview[data-animate] .compass:after{animation:compass-turn 25s linear infinite reverse !important}
-#overview[data-animate] .seal-ground:before{animation:contour-drift 14s ease-in-out infinite alternate !important}
-#overview[data-still] :is(.seal-motion,.ticks),#overview[data-still] .seal-ground:before,
-#overview[data-still] .compass:after{animation-play-state:paused !important}
-#overview[data-still] .seal-motion{transition:none}
-.telemetry a{margin-right:6px}
-.telemetry #motion-toggle{
- gap:8px;min-height:40px;min-width:148px;justify-content:center;margin-right:auto;padding:0 12px;border:1px solid #45626f;background:#0a1923bd;
- border-radius:6px;color:#d4e5e9;font-size:10px;letter-spacing:.07em;
+/* Flowing terrain sits beneath the static type, seal and navigation. */
+.seal-ground.has-contours:before{display:none}
+.seal-ground .contours{
+ position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;
+ mask-image:linear-gradient(112deg,#000 0%,#0007 28%,#000a 42%,#000 60%,#0006 75%,#000 100%);
 }
-.telemetry #motion-toggle:hover{background:#16353d;border-color:var(--gold);color:var(--gold)}
-.telemetry #motion-toggle svg{width:14px;height:14px}
-#motion-toggle .motion-start,#overview[data-still] #motion-toggle .motion-stop{display:none}
-#overview[data-still] #motion-toggle .motion-start{display:block}
-.telemetry time{white-space:nowrap;margin-left:6px}
 @media(max-width:760px){
- .hero#overview .telemetry{bottom:14px;gap:10px}
- .telemetry #motion-toggle{padding-inline:10px;min-height:42px;min-width:142px}
-}
-@media(max-width:610px){
- .telemetry a{display:none}
- .telemetry #down{margin-right:auto}
- .telemetry #motion-toggle{margin-right:0}
- .telemetry time{margin-left:auto}
-}
-@media(max-width:430px){
- .telemetry time{display:none}
- .telemetry #motion-toggle{min-height:44px}
-}
-@media(max-width:350px){
- .telemetry #motion-toggle{padding-inline:7px;letter-spacing:0;gap:5px;min-width:126px}
- .telemetry #down{gap:5px}
+ .seal-ground:after{
+  background:linear-gradient(90deg,#081521b5 0%,#09142161 49%,#09142111),linear-gradient(0deg,#09131eaa,transparent 45%);
+ }
+ .seal-ground .contours{
+  mask-image:linear-gradient(165deg,black 5%,#0006 48%,black 79%);
+ }
 }

@@ -89,53 +89,94 @@
  $('find-command').onclick=()=>commands.click();
  $('dept-total').textContent=document.querySelectorAll('.department-list article').length;
  const hero=$('overview'),motion=matchMedia('(prefers-reduced-motion: reduce)');
- const face=hero.querySelector('.seal-motion'),motionToggle=$('motion-toggle');
- const motionKey='uiu-home-motion';
- let choice=null;
- try{choice=localStorage.getItem(motionKey)}catch{}
- let playing=choice==='on'||(choice!=='off'&&!motion.matches);
- let visible=true,raf=0;
- function syncMotion(){
-  const running=playing&&visible&&!document.hidden&&!hero.hidden;
-  if(running)hero.setAttribute('data-animate','');
-  hero.toggleAttribute('data-still',!running);
-  if(!running){
-   cancelAnimationFrame(raf);raf=0;
-   if(!visible||hero.hidden)face.style.transform='';
+ // The terrain flows independently of the seal, text and photo reel.
+ const canvas=hero.querySelector('.contours'),ctx=canvas?.getContext('2d');
+ if(ctx){
+  let width=0,height=0,scale=1,visible=false,raf=0,previous=0,elapsed=0;
+  const key='uiu-home-motion';
+  let preference=null;
+  try{preference=localStorage.getItem(key)}catch{}
+  let paused=preference==='off'||(motion.matches&&preference!=='on');
+  const ground=canvas.parentElement;
+  function size(){
+   const w=canvas.clientWidth,h=canvas.clientHeight;
+   if(!w||!h)return;
+   const dpr=Math.min(devicePixelRatio||1,1.6,2200/w);
+   if(width===w&&height===h&&scale===dpr)return;
+   width=w;height=h;scale=dpr;
+   canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+   ctx.setTransform(scale,0,0,scale,0,0);
+   const light=ctx.createLinearGradient(0,0,width,0);
+   light.addColorStop(0,'#52dec8');
+   light.addColorStop(.24,'#65b4bb');
+   light.addColorStop(.51,'#65dbd2');
+   light.addColorStop(.78,'#53b7c9');
+   light.addColorStop(1,'#73f4cd');
+   ctx.strokeStyle=light;
+   draw(elapsed);
+   ground.classList.add('has-contours');
   }
-  motionToggle.querySelector('span').textContent=playing?'Pause animation':'Play animation';
-  motionToggle.title=playing?'Pause background animation':'Play background animation';
- }
- motionToggle.hidden=false;
- motionToggle.onclick=()=>{
-  playing=!playing;
-  try{localStorage.setItem(motionKey,playing?'on':'off')}catch{}
-  syncMotion();
- };
- motion.addEventListener('change',()=>{
-  playing=!motion.matches;
-  try{localStorage.removeItem(motionKey)}catch{}
-  syncMotion();
- });
- new IntersectionObserver(([entry])=>{
-  visible=entry.isIntersecting;syncMotion();
- }).observe(hero);
- document.addEventListener('visibilitychange',syncMotion);
- document.addEventListener('uiu-route',syncMotion);
- syncMotion();
- hero.addEventListener('pointermove',e=>{
-  if(e.pointerType!=='mouse'||!playing||!visible||motion.matches||raf)return;
-  raf=requestAnimationFrame(()=>{
-   const rect=hero.getBoundingClientRect();raf=0;
-   if(!rect.width||!rect.height)return;
-   const x=(e.clientX-rect.x)/rect.width-.5,y=(e.clientY-rect.y)/rect.height-.5;
-   face.style.transform='translate3d('+x*24+'px,'+y*14+'px,0)';
+  function draw(t){
+   ctx.clearRect(0,0,width,height);
+   const unit=Math.min(1.3,Math.max(.69,width/1320)),rise=.35;
+   const spacing=13*unit,step=12*unit,amplitude=unit*68;
+   const offset=width*rise/2+amplitude*2;
+   // Neighbouring contours share a travelling crest, with a slight phase
+   // shift from one elevation to the next so the lines gather and spread.
+   const count=Math.ceil((height+offset*2)/spacing);
+   for(let row=0;row<=count;row++){
+    const base=row*spacing-offset;
+    const depth=(base-height/2)/amplitude;
+    const slope=base+width*rise/2;
+    const a=depth*.43-t*.64, b=depth*.31+t*.42, c=depth*.7-t*.85;
+    ctx.beginPath();
+    for(let i=0,x=0;x<=width+step;i++,x=i*step){
+     const u=x/amplitude;
+     const y=slope-x*rise+amplitude*(
+      .91*Math.sin(u*.55+a)+.49*Math.sin(u*.94-b)+
+      .24*Math.cos(u*1.52+c)+.125*Math.sin(u*2.08+a*.75));
+     if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    const crest=.5+.5*Math.cos(row*.24-t*.92);
+    ctx.globalAlpha=(row%6===0 ? .19 : .095)+.085*crest;
+    ctx.lineWidth=row%6===0?1.12:.8;
+    ctx.stroke();
+   }
+  }
+  function frame(now){
+   if(!previous)previous=now;
+   const delta=now-previous;
+   if(delta>=1000/40-1){
+    elapsed+=Math.min(delta,64)/1000;
+    previous=now;
+    draw(elapsed);
+   }
+   raf=requestAnimationFrame(frame);
+  }
+  function syncFlow(){
+   cancelAnimationFrame(raf);raf=0;previous=0;
+   if(!visible||document.hidden||hero.hidden)return;
+   size();
+   if(!paused&&width)raf=requestAnimationFrame(frame);
+  }
+  new ResizeObserver(size).observe(canvas);
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncFlow()}).observe(hero);
+  document.addEventListener('visibilitychange',syncFlow);
+  document.addEventListener('uiu-route',syncFlow);
+  motion.addEventListener('change',()=>{
+   paused=motion.matches;
+   try{localStorage.removeItem(key)}catch{}
+   syncFlow();
   });
- });
- hero.addEventListener('pointerleave',()=>{
-  cancelAnimationFrame(raf);raf=0;
-  if(playing)face.style.transform='';
- });
+  document.addEventListener('keydown',e=>{
+   if(e.defaultPrevented||e.key!=='Escape'||e.repeat||!visible||hero.hidden||document.querySelector('dialog[open]')||
+     e.target.closest('header,input,textarea,select,[contenteditable]'))return;
+   paused=!paused;
+   try{localStorage.setItem(key,paused?'off':'on')}catch{}
+   syncFlow();
+  });
+  size();
+ }
  $('down').onclick=()=>document.querySelector('.home-tools').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
  function tick(){const d=new Date();$('clock').dateTime=d.toISOString();$('clock').textContent=d.toISOString().slice(11,19)+' UTC'}
  tick();setInterval(()=>{if(!document.hidden&&!hero.hidden)tick()},1000);
