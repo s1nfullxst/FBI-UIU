@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760" fill="none" stroke="#7abbbc" stroke-width="1">
+ <defs>
+  <path id="ridge" d="M-120 474C-45 370 65 494 148 322S242 243 310 133S394 84 483 -34S655 -52 677 -184"/>
+  <g id="lines"><use href="#ridge" transform="translate(0 0)" stroke-width="1.6"/><use href="#ridge" transform="translate(8 10)" stroke-width="0.8"/><use href="#ridge" transform="translate(16 20)" stroke-width="0.8"/><use href="#ridge" transform="translate(24 30)" stroke-width="0.8"/><use href="#ridge" transform="translate(32 40)" stroke-width="0.8"/><use href="#ridge" transform="translate(40 50)" stroke-width="0.8"/><use href="#ridge" transform="translate(48 60)" stroke-width="0.8"/></g>
+  <g id="range"><use href="#lines" transform="translate(0 0) rotate(0 245 125)"/><use href="#lines" transform="translate(52 74) rotate(2 245 125)"/><use href="#lines" transform="translate(104 148) rotate(4 245 125)"/><use href="#lines" transform="translate(156 222) rotate(6 245 125)"/><use href="#lines" transform="translate(208 296) rotate(8 245 125)"/><use href="#lines" transform="translate(260 370) rotate(10 245 125)"/><use href="#lines" transform="translate(312 444) rotate(12 245 125)"/></g>
+ </defs>
+ <use href="#range" transform="translate(-210 -160)"/>
+ <use href="#range" transform="translate(1540 977) rotate(180)"/>
+ <use href="#range" transform="translate(1004 -295) rotate(36) scale(.8)"/>
+</svg>

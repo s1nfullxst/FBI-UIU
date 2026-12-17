@@ -149,7 +149,7 @@ add('operation','Members',[['list','List scheduled operations.'],['view','Read a
 add('announcement','Staff',[['publish','Publish a title and message on the public website.'],['list','List announcement IDs.'],['remove','Remove a website announcement.']]);add('','Manage Roles',[['promotion','Give a new rank and optionally remove the old role; hierarchy applies.']]);add('setup','Manage Server',[['channels','Choose announcement channels.']]);add('','Manage Server',[['backup','Download a private database backup.']]);
 add('privacy','Members',[['policy','Open the policies.'],['request','Submit a data deletion request for review.']]);add('privacy','Manage Server',[['requests','List pending deletion requests.'],['erase','Permanently remove linked data after verification and explicit confirmation. External copies need separate review.']]);
 add('','Members',[['onboard','Start the UIU onboarding steps.'],['apply','Choose IA, Moderator, Training Agent or Media Team. Answer in DMs, then type submit to send your form.'],['applications status','Check the progress of your application.'],['academy exam','Take an Induction or Casework exam.'],['ia report','Send a private report to Internal Affairs or a staff complaint to the owner.']]);
-function filter(){list.replaceChildren();const q=search.value.trim().toLowerCase(),shown=commands.filter(c=>(access.value==='All'||c.permission===access.value)&&(c.name+' '+c.description).toLowerCase().includes(q));result.textContent=shown.length+' commands found';for(const c of shown){const row=el('article',undefined,'command-row');row.append(el('code',c.name),el('p',c.description),el('small',c.permission));list.append(row);}}search.oninput=filter;access.onchange=filter;filter();
+function filter(){list.replaceChildren();const q=search.value.trim().toLowerCase(),shown=commands.filter(c=>(access.value==='All'||c.permission===access.value)&&(c.name+' '+c.description).toLowerCase().includes(q));result.textContent=shown.length+(shown.length===1?' command found':' commands found');for(const c of shown){const row=el('article',undefined,'command-row');row.append(el('code',c.name),el('p',c.description),el('small',c.permission));list.append(row);}}search.oninput=filter;access.onchange=filter;filter();
 const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label','Community resources');for(const [text,id] of [['Calendar','operation-calendar'],['Recruitment','recruitment'],['Gallery','gallery'],['Commands','command-guide']]){const a=el(id==='command-guide'?'button':'a',text,'resource-button');if(id==='command-guide'){a.type='button';a.onclick=showCommands;a.setAttribute('aria-haspopup','dialog');a.setAttribute('aria-controls','command-dialog');}else a.href='#'+id;jumps.append(a);}document.getElementById('about')?.before(jumps);
 })();
 
@@ -302,7 +302,8 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
   let endpoint = '';
   let lastSync = null;
   let busy = false;
-  const snapshot = 'Two public reports in the archive.';
+  const grid = document.querySelector('#unit-stats .stats-grid');
+  const snapshot = 'See Discord for community stats.';
   async function getJSON(url) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
@@ -328,12 +329,13 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
       fields.members.textContent = membersFresh ? data.members.toLocaleString() : '—';
       fields.members.setAttribute('aria-label', membersFresh ? 'Server members: people plus the UIU bot' : 'Member count unavailable');
       lastSync = new Date();
+      grid.hidden = false;
       document.dispatchEvent(new CustomEvent('uiu-stats', {detail: data}));
       note.textContent = 'Updated ' + lastSync.toLocaleTimeString() + (membersFresh ? ' · Includes the UIU bot' : ' · Member count unavailable') + ' · Refreshes every minute';
     } catch (_) {
       document.dispatchEvent(new CustomEvent('uiu-unavailable'));
-      fields.members.textContent = '-';
-      note.textContent = lastSync ? 'Live stats unavailable. Showing last update from ' + lastSync.toLocaleTimeString() + '.' : snapshot + ' Live stats unavailable.';
+      if (!lastSync) grid.hidden = true;
+      note.textContent = lastSync ? 'Live stats unavailable. Showing last update from ' + lastSync.toLocaleTimeString() + '.' : 'Live stats unavailable. ' + snapshot;
     } finally { busy = false; }
   }
   async function start() {
@@ -346,7 +348,7 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
       await refresh();
       setInterval(refresh, 60000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-    } catch (_) { document.dispatchEvent(new CustomEvent('uiu-unavailable')); note.textContent = snapshot + ' Live connection unavailable.'; }
+    } catch (_) { document.dispatchEvent(new CustomEvent('uiu-unavailable')); note.textContent = 'Live stats unavailable. ' + snapshot; }
   }
   start();
 })();
@@ -373,6 +375,7 @@ function routeLink(label,page,hash){const a=el('a',label);a.href=urlFor(page,has
 nav.replaceChildren();
 const navLinks={};
 for(const [key,page] of Object.entries(pages)){const a=routeLink(page.label,key);navLinks[key]=a;nav.append(a);}
+const recruitLink=routeLink('Recruitment','unit','recruitment');nav.append(recruitLink);
 const openButton=document.querySelector('#command-guide button');
 function commandButton(){const button=el('button','Find a command','resource-button');button.type='button';button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','command-dialog');button.onclick=()=>openButton?.click();return button;}
 const actions=el('div',undefined,'site-actions'),discord=el('a','Join Discord','button');discord.href='https://discord.gg/qmdEWAhBUy';actions.append(commandButton(),discord);nav.after(actions);
@@ -631,6 +634,7 @@ function render(navigate=false){
  pageHeading.hidden=page==='home';pageTitle.textContent=pages[page].label;pageDescription.textContent=descriptions[page]||'';
  for(const [key,a] of Object.entries(navLinks)){if(key===page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
  compactPage(page);
+ if(page==='unit'&&currentHash()==='recruitment'){navLinks.unit.removeAttribute('aria-current');recruitLink.setAttribute('aria-current','page');}else recruitLink.removeAttribute('aria-current');
  const id=currentHash(),target=id?document.getElementById(id):null;
  document.dispatchEvent(new CustomEvent('uiu-route',{detail:{page,id}}));
  if(target?.matches('details.public-case')){document.getElementById('archive-reset')?.click();target.open=true;}

@@ -38,8 +38,8 @@
   navbar.classList.toggle('expanded',open);
  }
  toggle();actions.append(menu);
- menu.onclick=()=>{toggle(!navbar.classList.contains('expanded'));if(navbar.classList.contains('expanded'))navbar.querySelector('a').focus()};
- document.addEventListener('click',e=>{if(!menu.contains(e.target)&&navbar.classList.contains('expanded'))toggle()});
+ menu.onclick=()=>{toggle(!navbar.classList.contains('expanded'));if(navbar.classList.contains('expanded'))navbar.querySelector('a').focus({preventScroll:true})};
+ document.addEventListener('click',e=>{if(!e.composedPath().includes(menu)&&navbar.classList.contains('expanded'))toggle()});
  document.addEventListener('focusin',e=>{if(!e.target.closest('header')&&navbar.classList.contains('expanded'))toggle()});
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&navbar.classList.contains('expanded')){toggle();menu.focus()}
@@ -48,6 +48,44 @@
    e.preventDefault();toggle();search.click();
   }
  });
+ const departments=[
+  ['tau','Secure anomalies','TAU','Join “Deadman Hand” to recover anomalies and secure high-value targets from hostile Groups of Interest.'],
+  ['pilots','Fly support','Air support','Move agents between locations and coordinate the next landing with the team on the ground.'],
+  ['adv','Work at sea','ADV','Take the investigation offshore with Vermont, the unit’s maritime counterpart to TOD.'],
+  ['moot','Investigate the occult','MOOT','Look for signs of occult activity at the scene and connect your findings to an ongoing case.'],
+  ['tod','Join ground operations','TOD','Work with the Tactical Operations Division on the ground. Ask the director about roles and training.'],
+  ['finance','Follow the money','Finance','Trace suspicious payments through front companies to find out who is trading anomalous objects.'],
+  ['internal-affairs','Review conduct','IA','Investigate concerns within the unit, document the evidence and report findings to leadership.']
+ ];
+ const picker=$('team-picks'), teamButtons=new Map();
+ let activeTeam;
+ function readStatus(){
+  const badge=activeTeam?.querySelector('.recruit-badge');
+  $('team-state').textContent=badge?.textContent||'Status unconfirmed';
+  $('team-state').dataset.status=badge?.dataset.status||'unconfirmed';
+ }
+ function chooseTeam(card,code,summary){
+  activeTeam=card;
+  for(const [key,button] of teamButtons)button.setAttribute('aria-pressed',String(card===key));
+  $('team-code').textContent=code;
+  $('team-title').textContent=card.querySelector('h3').textContent;
+  $('team-summary').textContent=summary;
+  readStatus();
+ }
+ for(const [key,label,code,summary] of departments){
+  const card=$('department-'+key);
+  if(!card?.querySelector('.compact-detail-button'))continue;
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.onclick=()=>chooseTeam(card,code,summary);
+  button.setAttribute('aria-pressed','false');
+  picker.append(button);teamButtons.set(card,button);
+  if(!activeTeam)chooseTeam(card,code,summary);
+ }
+ if(activeTeam){
+  picker.closest('.finder').hidden=false;
+  $('team-details').onclick=()=>activeTeam.querySelector('.compact-detail-button').click();
+  document.addEventListener('uiu-community',readStatus);
+ }
  $('find-command').onclick=()=>commands.click();
  $('dept-total').textContent=document.querySelectorAll('.department-list article').length;
  const hero=$('overview'),motion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -64,7 +102,7 @@
  });
  function reset(){cancelAnimationFrame(raf);raf=0;face.style.transform=''}
  hero.addEventListener('pointerleave',reset);motion.addEventListener('change',reset);
- $('down').onclick=()=>$('unit-stats').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
+ $('down').onclick=()=>document.querySelector('.home-tools').scrollIntoView({behavior:motion.matches?'instant':'smooth'});
  function tick(){const d=new Date();$('clock').dateTime=d.toISOString();$('clock').textContent=d.toISOString().slice(11,19)+' UTC'}
  tick();setInterval(()=>{if(!document.hidden&&!hero.hidden)tick()},1000);
  const wave=document.querySelector('.wave');
@@ -114,6 +152,11 @@
  const sub=document.querySelector('.subpage-menu');
  sub.before(navSelect);
  function onRoute(){
+  document.body.classList.toggle('has-sections',!sub.hidden);
+  const sectionIcons={'member-guide':'join',departments:'layers',leadership:'team',about:'folder',recruitment:'join',community:'discord',glossary:'glass',resources:'terminal',support:'radio',operations:'layers','training-schedule':'team','operation-calendar':'calendar',gallery:'folder',games:'terminal','case-files':'folder','saved-reports':'done','case-managers':'team',briefings:'radio',experience:'glass',overview:'layers','uiu-week':'calendar',announcements:'radio'};
+  for(const item of sub.children){
+   if(!item.querySelector('svg'))item.insertAdjacentHTML('afterbegin',icon(sectionIcons[item.hash?.slice(1)]||'glass'));
+  }
   tick();navSelect.hidden=sub.hidden;
   navSelect.replaceChildren();
   for(const a of sub.children){const opt=new Option(a.textContent,navSelect.length);opt.selected=a.hasAttribute('aria-current');navSelect.add(opt)}
@@ -169,6 +212,7 @@
    const active=stage.children[current], num=String(current+1).padStart(2,'0')+' / '+String(count).padStart(2,'0');
    for(let i=0;i<count;i++){
      stage.children[i].classList.toggle('shown',i===current);
+     stage.children[i].setAttribute('aria-hidden',String(i!==current));
      list.children[i].setAttribute('aria-pressed',String(i===current));
    }
    byId('photo-number').textContent=num;
@@ -212,7 +256,9 @@
    frames.filter(Boolean).forEach(img=>{
      const thumb=document.createElement('button'),idx=stage.children.length;
      thumb.type='button';thumb.setAttribute('aria-label','Show '+img.alt);
-     const tiny=img.cloneNode();tiny.alt='';thumb.append(tiny);
+     const tiny=img.cloneNode();tiny.alt='';
+     const title=document.createElement('span');title.textContent=img.alt;
+     thumb.append(tiny,title);
      thumb.onclick=()=>show(idx);list.append(thumb);stage.append(img);
    });
    if(!stage.children.length)return;
