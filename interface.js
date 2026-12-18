@@ -70,6 +70,7 @@
   $('team-code').textContent=code;
   $('team-title').textContent=card.querySelector('h3').textContent;
   $('team-summary').textContent=summary;
+  document.querySelector('.team-links a').href='?page=unit#recruit-'+card.id.slice('department-'.length);
   readStatus();
  }
  for(const [key,label,code,summary] of departments){
@@ -93,10 +94,20 @@
  const canvas=hero.querySelector('.contours'),ctx=canvas?.getContext('2d');
  if(ctx){
   let width=0,height=0,scale=1,visible=false,raf=0,previous=0,elapsed=0;
-  const key='uiu-home-motion';
-  let preference=null;
-  try{preference=localStorage.getItem(key)}catch{}
-  let paused=preference==='off'||(motion.matches&&preference!=='on');
+  let paused=true;
+  const cursor={x:0,y:0,power:0,target:0};
+  function track(event){
+   if(paused)return;
+   const box=canvas.getBoundingClientRect();
+   cursor.x=event.clientX-box.left;
+   cursor.y=event.clientY-box.top;
+   cursor.target=1;
+  }
+  hero.addEventListener('pointermove',track,{passive:true});
+  hero.addEventListener('pointerdown',track,{passive:true});
+  for(const name of ['pointerleave','pointercancel','pointerup']){
+   hero.addEventListener(name,event=>{if(name!=='pointerup'||event.pointerType!=='mouse')cursor.target=0});
+  }
   const ground=canvas.parentElement;
   function size(){
    const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -123,6 +134,8 @@
    const offset=width*rise/2+amplitude*2;
    // Neighbouring contours share a travelling crest, with a slight phase
    // shift from one elevation to the next so the lines gather and spread.
+   cursor.power+=(cursor.target-cursor.power)*.16;
+   const radius=175*unit;
    const count=Math.ceil((height+offset*2)/spacing);
    for(let row=0;row<=count;row++){
     const base=row*spacing-offset;
@@ -132,9 +145,14 @@
     ctx.beginPath();
     for(let i=0,x=0;x<=width+step;i++,x=i*step){
      const u=x/amplitude;
-     const y=slope-x*rise+amplitude*(
+     let y=slope-x*rise+amplitude*(
       .91*Math.sin(u*.55+a)+.49*Math.sin(u*.94-b)+
       .24*Math.cos(u*1.52+c)+.125*Math.sin(u*2.08+a*.75));
+     if(cursor.power>.01&&Math.abs(x-cursor.x)<radius){
+      const dx=x-cursor.x,dy=y-cursor.y;
+      const weight=Math.max(0,1-(dx*dx+dy*dy)/(radius*radius));
+      y+=cursor.power*weight*weight*(dy*1.35+9*Math.sin(t*3+dx/35));
+     }
      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     const crest=.5+.5*Math.cos(row*.24-t*.92);
@@ -166,16 +184,9 @@
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncFlow()}).observe(hero);
   document.addEventListener('visibilitychange',syncFlow);
   document.addEventListener('uiu-route',syncFlow);
-  motion.addEventListener('change',()=>{
-   paused=motion.matches;
-   try{localStorage.removeItem(key)}catch{}
-   syncFlow();
-  });
-  document.addEventListener('keydown',e=>{
-   if(e.defaultPrevented||e.key!=='Escape'||e.repeat||!visible||hero.hidden||document.querySelector('dialog[open]')||
-     e.target.closest('header,input,textarea,select,[contenteditable]'))return;
-   paused=!paused;
-   try{localStorage.setItem(key,paused?'off':'on')}catch{}
+  document.addEventListener('fx-motion',event=>{
+   paused=!event.detail;
+   if(paused)cursor.power=cursor.target=0;
    syncFlow();
   });
   size();
@@ -247,10 +258,6 @@
  }
  navSelect.onchange=()=>{const el=sub.children[navSelect.selectedIndex];if(!el)return;el.click();if(el.tagName==='BUTTON')onRoute()};
  document.addEventListener('uiu-route',onRoute);onRoute();
- document.querySelectorAll('.department-list article').forEach((card,i)=>{
-  card.querySelector('span').insertAdjacentHTML('beforebegin','<span class="dept-n" aria-hidden="true">0'+(i+1)+'</span>');
- });
- document.querySelectorAll('.person:not(.has-portrait)').forEach(card=>{card.querySelector('.initial').textContent=card.querySelector('h3').textContent.slice(0,2).toUpperCase()});
  document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',e=>{
   if(e.target!==dialog)return;
   const r=dialog.getBoundingClientRect();

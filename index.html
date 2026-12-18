@@ -8,6 +8,10 @@
 <meta name="theme-color" content="#080f18">
 <link rel="stylesheet" href="./components.css?v=14b">
 <link rel="icon" type="image/webp" href="./assets/uiu/seal.webp"><link rel="preload" href="./assets/uiu/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="./unit.css?v=18c">
+
+<link rel="stylesheet" href="./nightwatch.css?v=20261218nw1">
+<link rel="stylesheet" href="./unit-directory.css?v=20261218nw1">
+<script>try{if(localStorage.getItem('uiu-nightwatch-nv')==='on')document.documentElement.classList.add('fx-night')}catch{}</script>
 </head>
 <body class="portal page-home">
 <a class="skip" href="#content">Skip to content</a>
@@ -15,13 +19,14 @@
 <header><div class="nav"><a class="brand" href="./" aria-label="FBI UIU home"><img src="./assets/uiu/seal.webp" alt="" width="48" height="48"><b>FBI <i>/</i> UIU</b></a>
 <nav aria-label="Main navigation"><a href="./">Home</a><a href="#member-guide">Our unit</a><a href="#operations">Operations</a><a href="#case-files">Archives</a></nav></div></header>
 <main id="content" tabindex="-1">
-<div class="hero" id="overview">
+<div class="hero" id="overview" aria-label="UIU overview">
  <div class="seal-ground" aria-hidden="true">
   <canvas class="contours"></canvas>
-  <div class="seal-motion"><div class="seal"></div><div class="ticks"></div>
+  <div class="seal-motion"><div class="seal"></div><div class="fx-scope"><div class="fx-beam"></div></div><div class="ticks"></div>
    <div class="compass"><span>N</span><span>E</span><span>S</span><span>W</span></div>
   </div>
  </div>
+ <a href="./doppelganger.html" class="fx-signal" aria-label="Investigate unknown radar signal"><i aria-hidden="true"></i>Unknown signal <b aria-hidden="true">↗</b></a>
  <div class="hero-copy">
   <div class="eyebrow"><i aria-hidden="true"></i>Roblox roleplay community</div>
   <h1>Unusual<br>Incidents <em>Unit</em></h1>
@@ -181,7 +186,9 @@ document.querySelectorAll('[data-ops-filter]').forEach(button=>button.addEventLi
 }));
 document.querySelectorAll('.ops-card details').forEach(d=>d.addEventListener('toggle',updateProgress));
 </script>
-<script src="./stats.js?v=20261217d" defer></script>
-<script src="./case-trial-promo.js?v=20261214b" defer></script>
-<script src="./interface.js?v=20261218c" defer></script>
+<script src="./unit-directory.js?v=20261218nw1" defer></script>
+<script src="./stats.js?v=20261218nw1" defer></script>
+<script src="./case-trial-promo.js?v=20261218nw1" defer></script>
+<script src="./interface.js?v=20261218nw1" defer></script>
+<script src="./nightwatch.js?v=20261218nw1" defer></script>
 </body></html>

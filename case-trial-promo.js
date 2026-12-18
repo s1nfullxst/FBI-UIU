@@ -18,13 +18,14 @@
     description.textContent = 'Inspect eight fictional evidence files, challenge a witness account and reconstruct the timeline of a maritime anomaly. Get a feel for UIU casework before deciding whether to join.';
     const note = document.createElement('p');
     note.className = 'trial-fineprint';
-    note.textContent = 'About 10–15 minutes · Hints available · Practice case, not an application';
+    note.textContent = 'About 10–15 minutes · Hints available · Practice only';
     const link = document.createElement('a');
     link.href = './case-trial.html';
     link.className = 'button';
-    link.textContent = 'Try the case →';
+    link.textContent = 'Try the case';
     copy.append(label, title, description, note);
     card.append(copy, link);
+    if (id === 'recruitment') { section.append(card); continue; }
     const anchor = section.querySelector('.section-head') || section.querySelector('h2')?.nextElementSibling;
     if (anchor) anchor.after(card); else section.prepend(card);
   }

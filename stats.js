@@ -107,18 +107,18 @@ for(const r of shown){const card=el('article',undefined,'resource-card');card.ap
 prev.onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);selected=null;draw();};next.onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);selected=null;draw();};today.onclick=()=>{const n=new Date();month=new Date(n.getFullYear(),n.getMonth(),1);selected=null;draw();};game.onchange=()=>{selected=null;draw();};
 document.addEventListener('uiu-stats',event=>{const rows=event.detail.activity?.upcoming_operations;if(!Array.isArray(rows)||rows.length>12||!rows.every(r=>r&&typeof r.title==='string'&&r.title.length<=100&&['ERLC','BRM5','Both'].includes(r.game)&&Number.isFinite(Date.parse(r.starts_at)))){events=null;status.textContent='Schedule unavailable. Check Discord.';}else{events=rows;status.textContent='Updated '+new Date().toLocaleTimeString()+'. Select a day to filter.';}draw();});
 document.addEventListener('uiu-unavailable',()=>{status.textContent=events?'Connection unavailable. Sessions shown are from the last successful update.':'Schedule unavailable. Check Discord.';});draw();
-const recruitment=section('recruitment','Recruitment','Check published recruitment statuses, then contact leadership. Unconfirmed does not mean open.',document.getElementById('briefings')),recruitGrid=el('div',undefined,'resource-grid'),recruitNote=el('p','Loading statuses…','resource-note');recruitment.append(recruitGrid,recruitNote);
+const recruitment=section('recruitment','Recruitment','Find a department and contact its lead in Discord.',document.getElementById('briefings'));
 const gallery=section('gallery','Operation photos.','Community screenshots from operations and training.',document.getElementById('questions')),galleryTools=el('div',undefined,'resource-tools'),photoLabel=el('label','Category'),photoFilter=el('select');
 for(const value of ['All','Operations','Training']){const o=el('option',value);o.value=value;photoFilter.append(o);}photoLabel.append(photoFilter);galleryTools.append(photoLabel);const galleryGrid=el('div',undefined,'resource-grid'),photoNote=el('p','Loading photographs…','resource-note');photoNote.setAttribute('role','status');gallery.append(galleryTools,photoNote,galleryGrid);
 const modal=el('dialog',undefined,'photo-dialog');modal.setAttribute('aria-label','Community photograph');const close=el('button','Close photograph','resource-button'),large=el('img'),caption=el('p');close.onclick=()=>modal.close();modal.append(close,large,caption);document.body.append(modal);let photos=[];
 function drawPhotos(){galleryTools.hidden=photos.length===0;galleryGrid.replaceChildren();const shown=photos.filter(p=>photoFilter.value==='All'||p.category===photoFilter.value);photoNote.textContent=shown.length?shown.length+' photographs':photos.length?'No photos in this category.':'Photos coming soon';
 for(const p of shown){const card=el('figure',undefined,'resource-card'),button=el('button',undefined,'photo-button'),img=el('img',undefined,'gallery-image');img.src=p.url.href;img.alt=p.caption;img.loading='lazy';button.setAttribute('aria-label','Enlarge '+p.caption);button.append(img);button.onclick=()=>{large.src=p.url.href;large.alt=p.caption;caption.textContent=p.caption+(p.credit?' · '+p.credit:'');modal.showModal();};img.onerror=()=>{button.replaceChildren(el('p','Photo unavailable'));button.disabled=true;};card.append(button,el('figcaption',p.caption+(p.credit?' · '+p.credit:'')));galleryGrid.append(card);}}
 photoFilter.onchange=drawPhotos;
-async function content(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch('./community-content.json',{cache:'no-store',credentials:'omit',signal:controller.signal});if(!response.ok)throw Error();const data=await response.json();if(!Array.isArray(data.recruitment)||!Array.isArray(data.gallery))throw Error();const labels={open:'Accepting members',closed:'Recruitment closed',unconfirmed:'Status unconfirmed'};
-for(const row of data.recruitment.slice(0,20)){if(!row||typeof row.department!=='string'||!Object.hasOwn(labels,row.status))continue;const card=el('article',undefined,'resource-card');card.append(el('h3',row.department),el('p',labels[row.status],'community-status'),el('p',typeof row.note==='string'?row.note:''));if(row.updated_at&&Number.isFinite(Date.parse(row.updated_at)))card.append(el('p','Confirmed '+new Date(row.updated_at).toLocaleDateString()));const a=el('a','Ask leadership in Discord');a.href='https://discord.gg/qmdEWAhBUy';card.append(a);recruitGrid.append(card);}recruitNote.textContent=recruitGrid.children.length?'Contact leadership for current requirements and availability.':'No recruitment statuses published.';
-document.dispatchEvent(new CustomEvent('uiu-community',{detail:{recruitment:data.recruitment}}));
+async function content(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch('./community-content.json',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw Error();const data=await response.json();if(!Array.isArray(data.recruitment)||!Array.isArray(data.gallery))throw Error();
+const published=data.recruitment.slice(0,20);
+document.dispatchEvent(new CustomEvent('uiu-community',{detail:{recruitment:published}}));
 photos=data.gallery.slice(0,60).filter(p=>p&&typeof p.src==='string'&&typeof p.caption==='string'&&['Operations','Training'].includes(p.category)).flatMap(p=>{try{const url=new URL(p.src,location.href);return url.origin===location.origin&&/\.(png|jpe?g|webp)$/i.test(url.pathname)?[{...p,url}]:[];}catch{return[];}});window.uiuPhotos=photos;document.dispatchEvent(new CustomEvent('uiu-photos',{detail:photos}));drawPhotos();
-}catch{recruitNote.textContent='Recruitment statuses unavailable. Ask leadership in Discord.';photoNote.textContent='Gallery unavailable. Please try again later.';}finally{clearTimeout(timer);}}content();
+}catch{document.dispatchEvent(new CustomEvent('uiu-community',{detail:{recruitment:[],unavailable:true}}));photoNote.textContent='Gallery unavailable. Please try again later.';}finally{clearTimeout(timer);}}content();
 document.querySelectorAll('.public-case').forEach(file=>{const parts=Array.from(file.querySelectorAll('.case-report-details'));if(!parts.length)return;const timeline=el('details'),list=el('ol',undefined,'report-timeline');timeline.append(el('summary','Case timeline — report sequence'),el('p','Events follow the published report’s order. Unknown dates are not assigned.'));
 for(const part of parts){const title=part.querySelector('summary')?.textContent?.trim();if(!title)continue;const li=el('li');li.append(el('strong',title));const text=part.querySelector('p')?.textContent?.trim();if(text)li.append(el('p',text.length>280?text.slice(0,277)+'…':text));list.append(li);}const end=el('li');end.append(el('strong','Archive status: closed'),el('p','Confirmed by management on 18 October 2026. This is a status confirmation, not the incident’s closure date.'));list.append(end);timeline.append(list);file.querySelector('.public-case-body')?.prepend(timeline);});
 const guide=section('command-guide','Find the right command.','Search by command or purpose. Case commands also allow Case Managers. Staff means Manage Server or the configured staff role. Other members’ private records require staff access.',document.getElementById('join'));
@@ -308,7 +308,7 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch(url, {cache: 'no-store', signal: controller.signal, credentials: 'omit'});
+      const response = await fetch(url, {cache: 'no-store', signal: controller.signal, credentials: 'same-origin'});
       if (!response.ok) throw new Error('Unavailable');
       return await response.json();
     } finally { clearTimeout(timer); }
@@ -423,35 +423,8 @@ let detailOpener=null,detailOverflow='';
 function openDetails(title,nodes){detailTitle.textContent=title;detailBody.replaceChildren();for(const node of nodes){const copy=node.cloneNode(true);copy.hidden=false;copy.removeAttribute('id');for(const child of copy.querySelectorAll('[id]'))child.removeAttribute('id');detailBody.append(copy);}detailOpener=document.activeElement;detailOverflow=document.body.style.overflow;detailDialog.showModal();document.body.style.overflow='hidden';detailClose.focus();}
 detailClose.onclick=()=>detailDialog.close();detailDialog.addEventListener('close',()=>{document.body.style.overflow=detailOverflow;detailOpener?.focus();});
 detailDialog.addEventListener('click',event=>{if(event.target!==detailDialog)return;const r=detailDialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)detailDialog.close();});
-for(const card of document.querySelectorAll('#leadership .person')){const nodes=[...card.querySelectorAll('.role-description,.duties')];nodes.forEach(n=>n.hidden=true);const button=el('button','View duties','resource-button compact-detail-button');button.type='button';button.setAttribute('aria-haspopup','dialog');button.onclick=()=>openDetails(card.querySelector('h3').textContent,nodes);card.append(button);}
-for(const card of document.querySelectorAll('#departments .department-list article')){const nodes=[...card.querySelectorAll('p,a')];nodes.forEach(n=>n.hidden=true);const button=el('button','Explore department','resource-button compact-detail-button');button.type='button';button.setAttribute('aria-haspopup','dialog');button.onclick=()=>openDetails(card.querySelector('h3').textContent,nodes);card.append(button);}
+const {leaders,departmentCards,resetLeaders,renderDirectory}=window.UIUDirectory({el,routeLink,discord,recruitment:document.getElementById('recruitment')});
 
-// Community additions.
-
-const contactsByDepartment={'Tactical Pilots':'Impaled / GOI-22','TOD':'Joe Papa / GOI-23','Mobile Occult Operations Team':'SiloMaro','Financial':'Shaxx / GOI-25','Internal Affairs':'Shaxx / GOI-25','Amphibious Detachment "Vermont"':'andreix / GOI-21','Tactical Anomalous Unit':'Bilybobjohnson87 / HTAU'};
-const leaderDepartments=['UIU leadership','UIU leadership','FBI leadership','FBI leadership','Tactical Pilots','TOD','Mobile Occult Operations Team','Financial / Internal Affairs','Amphibious Detachment "Vermont"','Tactical Anomalous Unit (TAU)'];
-const leaders=[...document.querySelectorAll('#leadership .person')];
-leaders.forEach((card,i)=>{
- const name=card.querySelector('h3').textContent,rank=card.querySelector('.mono'),callsign=card.querySelector('.callsign'),portrait=card.querySelector('img');
- const nodes=[portrait,rank,callsign,el('p',leaderDepartments[i],'profile-meta'),...card.querySelectorAll('.role-description,.duties')].filter(Boolean);
- const button=card.querySelector('.compact-detail-button');button.textContent='View profile';button.setAttribute('aria-label','View profile of '+name);button.onclick=()=>openDetails(name,nodes);
- if(portrait){const b=el('button',undefined,'profile-portrait');b.type='button';b.setAttribute('aria-label','Open profile of '+name);b.setAttribute('aria-haspopup','dialog');portrait.before(b);b.append(portrait);b.onclick=button.onclick;}
- card.dataset.leaderSearch=(name+' '+rank?.textContent+' '+leaderDepartments[i]+' '+(callsign?.textContent||'')).toLowerCase();
-});
-const leaderSection=document.getElementById('leadership'),leaderTools=el('div',undefined,'leader-tools'),leaderLabel=el('label','Find a leader'),leaderInput=el('input'),leaderCount=el('p',undefined,'leader-count');
-leaderInput.type='search';leaderInput.placeholder='Name, rank or department';leaderInput.id='leader-search';leaderLabel.htmlFor=leaderInput.id;leaderLabel.append(leaderInput);leaderCount.setAttribute('role','status');leaderTools.append(leaderLabel,leaderCount);leaderSection.querySelector('.section-head').after(leaderTools);
-function filterLeaders(){let count=0;const q=leaderInput.value.trim().toLowerCase();for(const card of leaders){card.hidden=!card.dataset.leaderSearch.includes(q);if(!card.hidden)count++;}for(const grid of leaderSection.querySelectorAll('.leadership')){const empty=[...grid.querySelectorAll('.person')].every(c=>c.hidden);grid.hidden=empty;const title=grid.previousElementSibling;if(title?.classList.contains('group-title'))title.hidden=empty;}leaderCount.textContent=count?count+' of '+leaders.length+' leaders':'No matching leaders. Try another name or department.';}
-leaderInput.addEventListener('input',filterLeaders);filterLeaders();
-const departmentCards=[...document.querySelectorAll('#departments .department-list article')],recruitmentState=new Map(),statusLabels={open:'Accepting members',closed:'Recruitment closed',unconfirmed:'Status unconfirmed'};
-function departmentStatus(card){
- const department=card.querySelector('h3').textContent,row=recruitmentState.get(department),state=row?.status||'unconfirmed';let line=card.querySelector('.department-statusline');if(!line){line=el('div',undefined,'department-statusline');card.querySelector('h3').after(line);}line.replaceChildren();{const badge=el('span',statusLabels[state],'recruit-badge');badge.dataset.status=state;line.append(badge);}line.hidden=!line.children.length;const button=card.querySelector('.compact-detail-button');button.onclick=()=>openDetails(department,[line,...card.querySelectorAll('p[hidden],a[hidden]')]);
-}
-for(const card of departmentCards){for(const a of card.querySelectorAll('a[hidden]'))a.textContent='View leadership';for(const p of card.querySelectorAll('p')){if(p.textContent.startsWith('For an internal matter,'))p.textContent='For an internal matter, follow the approved private reporting process in Discord.';}}
-departmentCards.forEach(departmentStatus);
-document.addEventListener('uiu-community',event=>{
- for(const row of event.detail.recruitment)if(row&&typeof row.department==='string'&&Object.hasOwn(statusLabels,row.status))recruitmentState.set(row.department,row);
- departmentCards.forEach(departmentStatus);
-});
 const support=el('section');support.id='support';support.dataset.uiuPage='unit';support.setAttribute('aria-labelledby','support-title');const supportTitle=el('h2','Need a hand?');supportTitle.id='support-title';support.append(el('span','UIU / SUPPORT','mono'),supportTitle,el('p','Get help with the website, joining the unit or finding the right person.'));
 const supportGrid=el('div',undefined,'support-grid'),report=el('article',undefined,'resource-card support-form'),contacts=el('article',undefined,'resource-card');supportGrid.append(report,contacts);support.append(supportGrid);main.append(support);groups.unit.push('support');destinations.support='unit';
 report.append(el('h3','Report a website issue'),el('p','Prepare a short report, then paste it to staff in Discord. Nothing is sent from this page.'));
@@ -474,12 +447,13 @@ const siteSearch=el('dialog',undefined,'compact-dialog');siteSearch.id='site-sea
 const siteSearchHead=el('div',undefined,'compact-dialog-head'),siteSearchTitle=el('h2','Search the site'),siteSearchClose=el('button','Close','resource-button');siteSearchTitle.id='site-search-title';siteSearchClose.type='button';siteSearchHead.append(siteSearchTitle,siteSearchClose);
 const siteSearchInput=el('input',undefined,'site-search-input');siteSearchInput.type='search';siteSearchInput.setAttribute('aria-label','Search pages, people and case files');siteSearchInput.placeholder='Try Impaled, Financial, Missouri or training';const searchStatus=el('p',undefined,'resource-note'),searchResults=el('div',undefined,'site-search-results');searchStatus.setAttribute('role','status');siteSearch.append(siteSearchHead,siteSearchInput,searchStatus,searchResults);document.body.append(siteSearch);
 const searchEntries=[['Start here','Joining guide and checklist','unit','member-guide'],['Departments','Specialist teams and their duties','unit','departments'],['Recruitment','Published department openings','unit','recruitment'],['This week','Upcoming operations, training and announcements','home','uiu-week'],['Updates','Community announcements','home','announcements'],['Ops Board','Operations and briefings','operations','operations'],['Training','Upcoming training sessions','operations','training-schedule'],['Calendar','Operation dates','operations','operation-calendar'],['Help','Report a website issue or find a contact','unit','support'],['Case Managers','Public casework roster','archives','case-managers'],['FAQ','Frequently asked questions','unit','questions']];
-searchEntries.push(['TAU','Tactical Anomalous Unit / Deadman Hand / Bilybobjohnson87','unit','department-tau']);
-searchEntries.push(['Amphibious Detachment "Vermont"','ADV / UIU department','unit','department-adv']);
-leaders.forEach((card,i)=>searchEntries.push([card.querySelector('h3').textContent,leaderDepartments[i]+' / '+(card.querySelector('.mono')?.textContent||''),'unit','leadership',i]));caseIndex.forEach(c=>searchEntries.push([c.title,'Published case file / '+c.dateText,'archives',c.file.id]));
+searchEntries.push(['Leadership','UIU and FBI command, department leads and callsigns','unit','leadership']);
+for(const card of departmentCards)searchEntries.push([card.querySelector('h3').textContent,card.dataset.lookup,'unit',card.id]);
+
+leaders.forEach((card,i)=>searchEntries.push([card.querySelector('h3').textContent,card.dataset.lookup,'unit','leadership',i,card.dataset.searchTerms]));caseIndex.forEach(c=>searchEntries.push([c.title,'Published case file / '+c.dateText,'archives',c.file.id]));
 searchEntries.push(['The Second Tide','Playable investigation · Practice case','trial',''],['Briefings','Roleplay scenarios','archives','briefings'],['Saved reports','Your bookmarked case files','archives','saved-reports'],['About UIU','Community overview','unit','about'],['Community','Standards and conduct','unit','community'],['Games','ERLC / BRM5','operations','games'],['Gallery','Community photos','operations','gallery'],['Case process','How investigations work','archives','experience'],['Leadership','Directory of directors and department leads','unit','leadership']);
 let searchOpener=null,searchOverflow='';
-function drawSiteSearch(){searchResults.replaceChildren();const q=siteSearchInput.value.trim().toLowerCase(),rows=searchEntries.filter(r=>(r[0]+' '+r[1]).toLowerCase().includes(q));searchStatus.textContent=rows.length+' '+(rows.length===1?'result':'results')+(rows.length>10?' (showing the first 10)':'');for(const [title,description,page,id,leader] of rows.slice(0,10)){const a=page==='trial'?el('a',title):routeLink(title,page,id);if(page==='trial')a.href='./case-trial.html';a.append(el('small',description));a.addEventListener('click',()=>{if(leader!==undefined){leaderInput.value='';filterLeaders();}siteSearch.close();if(leader!==undefined)requestAnimationFrame(()=>leaders[leader].querySelector('.compact-detail-button').click());});searchResults.append(a);}}
+function drawSiteSearch(){searchResults.replaceChildren();const q=siteSearchInput.value.trim().toLowerCase(),rows=searchEntries.filter(r=>[r[0],r[1],r[5]].join(' ').toLowerCase().includes(q));searchStatus.textContent=rows.length+' '+(rows.length===1?'result':'results')+(rows.length>10?' (showing the first 10)':'');for(const [title,description,page,id,leader] of rows.slice(0,10)){const a=page==='trial'?el('a',title):routeLink(title,page,id);if(page==='trial')a.href='./case-trial.html';a.append(el('small',description));a.addEventListener('click',()=>{if(leader!==undefined){resetLeaders();}siteSearch.close();if(leader!==undefined)requestAnimationFrame(()=>leaders[leader].querySelector('.compact-detail-button').click());});searchResults.append(a);}}
 const searchSiteButton=el('button','Search site','resource-button');searchSiteButton.type='button';searchSiteButton.setAttribute('aria-haspopup','dialog');searchSiteButton.setAttribute('aria-controls',siteSearch.id);searchSiteButton.onclick=()=>{if(detailDialog.open)detailDialog.close();searchOpener=document.activeElement;searchOverflow=document.body.style.overflow;siteSearchInput.value='';drawSiteSearch();siteSearch.showModal();document.body.style.overflow='hidden';siteSearchInput.focus();};actions.prepend(searchSiteButton);siteSearchClose.onclick=()=>siteSearch.close();siteSearchInput.addEventListener('input',drawSiteSearch);siteSearch.addEventListener('close',()=>{document.body.style.overflow=searchOverflow;searchOpener?.focus();});
 
 
@@ -525,7 +499,7 @@ for(const row of readingRows){const body=row.file.querySelector('.public-case-bo
  bar.append(save,expand,collapse,note);body.prepend(bar);
 }
 updateSaved();
-searchEntries.push(['Internal Affairs','IA / Shaxx / internal review and personnel conduct','unit','department-internal-affairs'],['Unit glossary','Abbreviations and roleplay terms','unit','glossary'],['Saved reports','Bookmarked case files saved in this browser','archives','saved-reports']);
+searchEntries.push(['Unit glossary','Abbreviations and roleplay terms','unit','glossary'],['Saved reports','Bookmarked case files saved in this browser','archives','saved-reports']);
 const iaContact=el('p','Use /ia report privately in Discord. Member conduct goes to IA and the server owner. Staff complaints go to the server owner.');contacts.querySelector('h3').after(iaContact);
 
 
@@ -592,16 +566,20 @@ contacts.append(el('br'),routeLink('Chain of command','unit','chain-of-command')
 
 
 
-// Only the private bot server ever receives or serves outfit images.
-const todView=resourceViews['tod-outfits'];resourceHeading(todView,'TOD outfits','Sign in with Discord to open the private TOD outfit gallery. Access is restricted to members with the TOD role.');
-const todStatus=el('p','Checking Discord sign-in availability.','resource-note'),todOpen=el('a','Open TOD outfits','resource-button');todStatus.setAttribute('role','status');todOpen.hidden=true;todOpen.href='https://fbi-uiu.wisp.uno/tod';todView.append(todStatus,todOpen);
-(async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch('https://fbi-uiu.wisp.uno/tod/status',{credentials:'omit',cache:'no-store',signal:controller.signal});if(!response.ok)throw Error();const data=await response.json();if(data.configured!==true)throw Error();todStatus.textContent='Discord sign-in is available. Your TOD role is checked on the secure gallery.';todOpen.hidden=false;}catch{todStatus.textContent='Discord sign-in is being set up. TOD outfits will become available here once setup is complete.';}finally{clearTimeout(timer);}})();
-searchEntries.push(['TOD outfits','Discord sign-in / restricted TOD outfit gallery','unit','tod-outfits']);
-
-const mootView=resourceViews['moot-outfits'];resourceHeading(mootView,'MOOT outfits','Sign in with Discord to open the private MOOT outfit gallery. Access is restricted to members with the MOOT role.');
-const mootStatus=el('p','Checking Discord sign-in availability.','resource-note'),mootOpen=el('a','Open MOOT outfits','resource-button');mootStatus.setAttribute('role','status');mootOpen.hidden=true;mootOpen.href='https://fbi-uiu.wisp.uno/moot';mootView.append(mootStatus,mootOpen);
-(async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch('https://fbi-uiu.wisp.uno/moot/status',{credentials:'omit',cache:'no-store',signal:controller.signal});if(!response.ok)throw Error();const data=await response.json();if(data.configured!==true)throw Error();mootStatus.textContent='Discord sign-in is available. Your MOOT role is checked on the secure gallery.';mootOpen.hidden=false;}catch{mootStatus.textContent='Discord sign-in is being set up. MOOT outfits will become available here once setup is complete.';}finally{clearTimeout(timer);}})();
-searchEntries.push(['MOOT outfits','Discord sign-in / restricted MOOT outfit gallery','unit','moot-outfits']);
+// The portal checks membership. Its cross-origin status response is not an access gate.
+for(const key of ['tod','moot']){
+ const team=key.toUpperCase(),id=key+'-outfits',view=resourceViews[id];
+ const portal='https://fbi-uiu.wisp.uno/'+key;
+ resourceHeading(view,team+' outfits','Use your UIU Discord account. The private gallery checks your '+team+' role before showing any outfits.');
+ const links=el('div',undefined,'nw-gallery-links');
+ for(const [label,path,style] of [['Sign in with Discord','/login','nw-solid'],['Open '+team+' gallery ↗','','nw-line']]){
+  const a=el('a',label,style);
+  a.href=portal+path;a.target='_blank';a.rel='noopener noreferrer';
+  links.append(a);
+ }
+ view.append(links,el('p','Already signed in? Open the gallery directly in a new tab.','resource-note'));
+ searchEntries.push([team+' outfits','Discord sign-in / restricted '+team+' outfit gallery','unit',id]);
+}
 
 const submenu=el('nav',undefined,'subpage-menu');submenu.setAttribute('aria-label','Page sections');pageHeading.after(submenu);
 const panels={
@@ -628,23 +606,29 @@ function compactPage(page){
 }
 
 function resolvePage(){const requested=new URL(location.href).searchParams.get('page');if(Object.hasOwn(pages,requested))return requested;const hash=currentHash();const target=document.getElementById(hash),section=target?.closest('main > section');return destinations[hash]||destinations[section?.id]||'home';}
-function render(navigate=false){
+function render(navigate=false,keepTeamFocus=false){
  const page=resolvePage();document.title=pages[page].title;document.body.classList.remove('page-home','page-unit','page-operations','page-archives');document.body.classList.add('page-'+page);
  for(const node of main.children){if(node===pageHeading)continue;node.hidden=node.dataset.uiuPage!==page;}
  pageHeading.hidden=page==='home';pageTitle.textContent=pages[page].label;pageDescription.textContent=descriptions[page]||'';
  for(const [key,a] of Object.entries(navLinks)){if(key===page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
  compactPage(page);
- if(page==='unit'&&currentHash()==='recruitment'){navLinks.unit.removeAttribute('aria-current');recruitLink.setAttribute('aria-current','page');}else recruitLink.removeAttribute('aria-current');
+ if(page==='unit'&&!document.getElementById('recruitment').hidden){navLinks.unit.removeAttribute('aria-current');recruitLink.setAttribute('aria-current','page');}else recruitLink.removeAttribute('aria-current');
  const id=currentHash(),target=id?document.getElementById(id):null;
+ renderDirectory(page,id,pageHeading);
  document.dispatchEvent(new CustomEvent('uiu-route',{detail:{page,id}}));
  if(target?.matches('details.public-case')){document.getElementById('archive-reset')?.click();target.open=true;}
- if(target&&!target.closest('[hidden]')){requestAnimationFrame(()=>{if(target.matches('details.public-case,.department-list article,.resource-view,.trial-promo'))target.scrollIntoView({block:'start',behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});});}
+ if(keepTeamFocus)return;
+ if(target&&!target.closest('[hidden]')){requestAnimationFrame(()=>{if(target.matches('details.public-case,.resource-view,.nw-opening,.trial-promo'))target.scrollIntoView({block:'start',behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});});}
  else if(navigate){window.scrollTo({top:0,behavior:'instant'});}
  if(navigate){const focusTarget=page==='home'&&submenu.hidden?main.querySelector('.hero h1'):pageTitle;focusTarget?.setAttribute('tabindex','-1');focusTarget?.focus({preventScroll:true});}
 }
 document.addEventListener('click',event=>{
  const a=event.target.closest?.('a[data-uiu-route]');if(!a||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
- event.preventDefault();if(detailDialog.open)detailDialog.close();if(a.href===location.href){render(true);return;}history.pushState({},'',a.href);render(true);
+ event.preventDefault();
+ const switching=a.classList.contains('nw-tab');
+ if(detailDialog.open)detailDialog.close();
+ if(a.href!==location.href)history.pushState({},'',a.href);
+ render(true,switching);
 });
 window.addEventListener('popstate',()=>render(true));window.addEventListener('hashchange',()=>render());render();
 })();

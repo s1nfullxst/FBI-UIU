@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation Doppelgänger — UIU Nightwatch</title>
+
+<meta name="description" content="Four agents deployed. Five returned. Review the gate camera, personnel records and a radio call to identify the duplicate.">
+<link rel="icon" href="./assets/uiu/seal.webp">
+<link rel="preload" href="./assets/uiu/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="./unit.css">
+<link rel="stylesheet" href="./nightwatch.css?v=20261218nw1">
+<link rel="stylesheet" href="./doppelganger.css?v=20261218nw1">
+<script>try{if(localStorage.getItem('uiu-nightwatch-nv')==='on')document.documentElement.classList.add('fx-night')}catch{}</script>
+<script defer src="./nightwatch.js?v=20261218nw1"></script>
+<script defer src="./doppelganger.js?v=20261218nw1"></script>
+</head>
+<body class="trial op">
+<a class="skip" href="#evidence">Skip to evidence</a>
+<header><div class="topbar"><a class="brand" href="./"><img width="34" height="34" src="./assets/uiu/seal.webp" alt=""> FBI / UIU</a><a href="./">← Back to unit</a></div></header>
+<main>
+ <div class="transmission">
+  <div><div class="mono priority"><i></i> TOC &nbsp; / &nbsp; Priority transmission</div>
+  <h1>Operation <span>Doppelgänger</span></h1>
+  <p>Four agents deployed. Five returned. Two used your callsign, <b>Kite</b>.</p>
+  <p>Review the evidence from Gate 04 and identify the copy.</p></div>
+  <svg id="print" viewBox="0 0 310 170" aria-hidden="true">
+   <defs>
+    <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0V14" fill="none" stroke="#77f6fa" stroke-opacity=".13"/></pattern>
+    <g id="ridges" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"></g>
+   </defs>
+   <rect x="10" y="12" width="290" height="146" fill="url(#grid)"/>
+   <g stroke="#78e4d0" fill="none"><path d="M10 28V12h17M283 12h17v16M300 142v16h-17M27 158H10v-16"/><path d="M0 85h310M155 0v170" opacity=".3" stroke-dasharray="3 5"/></g>
+   <use href="#ridges" color="#69e1ca" transform="translate(126 89) rotate(-23)"/>
+   <use href="#ridges" color="#fe8969" transform="translate(184 89) rotate(23)"/>
+   <path d="M18 45h274" class="laser" stroke="#dcfff8"/>
+  </svg>
+ </div>
+ <noscript>Turn on JavaScript to investigate this training case.</noscript>
+ <div class="work" id="evidence" tabindex="-1">
+  <div class="desk">
+   <div class="sources" role="group" aria-label="Evidence sources">
+    <button aria-pressed="true" aria-controls="cctv"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg>CCTV</button>
+    <button aria-pressed="false" aria-controls="files"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M5 17a4 4 0 0 1 8 0m2-8h4m-4 4h3"/></svg>Personnel</button>
+    <button aria-pressed="false" aria-controls="radio"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9v6m4-10v14m5-17v20m5-16v12m4-9v6"/></svg>Radio</button>
+    <button aria-pressed="false" aria-controls="tag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v7l10 10 8-8L11 3H3z"/><circle cx="8" cy="8" r="1.5"/></svg>Service tag</button>
+   </div>
+   <section id="cctv" aria-label="Gate camera">
+    <div class="monitor" role="img" aria-label="Gate 04, access road at night. A single returning agent passes the scanner.">
+     <div class="camera"></div>
+     <div class="camera-top"><span><i></i>CAM 04 &nbsp; / &nbsp; North gate</span><time id="stamp"></time></div>
+     <div id="target">
+      <svg viewBox="0 0 100 180" aria-hidden="true">
+       <defs><linearGradient id="cloth" x1="0" x2="1" y1="0" y2=".6"><stop stop-color="#526567"/><stop offset=".36" stop-color="#1b292e"/><stop offset="1" stop-color="#070f14"/></linearGradient></defs>
+       <g stroke="#081216" fill="url(#cloth)" stroke-linejoin="round" stroke-width="2">
+        <path d="M21 88l-2 34-7 37 22 3 12-36 6-15 9 23 3 32h23l-2-42-9-35z"/>
+        <path d="m11 156-8 9v6h30l2-12zm52 7 1 11h30l-7-11z" fill="#060d12"/>
+        <path d="m25 40-12 5-7 30 4 31h13l2-36h49l5 37h13l2-34-5-27-13-7z"/>
+        <path d="M24 42 39 34h25l14 7-5 59-50-1z"/>
+        <path d="m29 44 14 7h17l12-9v38H28zM29 81h12v17H29zM43 81h13v17H43zM58 81h13v17H58z"/>
+        <path d="m35 18 2 17 10 7h12l9-10V16Z"/>
+        <path d="m31 20 3-11 7-5 18-1 9 7 3 10z"/>
+        <path d="M39 22h27v6H39z" fill="#05090c"/>
+       </g>
+       <path d="M37 9h23M27 42l-2 22m4 10h39m-47 41 13 3M41 59h18" stroke="#87c7bc" opacity=".45"/>
+       <path d="M76 94h16" stroke="#cbfff7" stroke-width="4" class="beacon"/>
+      </svg>
+     </div>
+     <div class="camera-base"><span>Return <b id="return-number">01</b></span><b id="identity">Bolt</b></div>
+    </div>
+    <div class="sequence" role="group" aria-label="Gate recording">
+     <button id="play">▶ Play</button>
+     <div id="frames"></div>
+    </div>
+    <div class="extract"><span class="mono">Recorded pulse</span><div class="strip" id="trace"></div></div>
+    <p class="hint">Select each return or play the recording. Find both agents who used your callsign.</p>
+   </section>
+   <section hidden id="files" class="interior" aria-label="Personnel records">
+    <span class="mono">Manifest &nbsp; / &nbsp; 21:00 UTC</span>
+    <h2>Outbound personnel</h2>
+    <p>Choose an agent to check the wrist beacon issued before deployment.</p>
+    <div id="roster"></div>
+    <div id="agent-file" aria-live="polite">No record selected.</div>
+   </section>
+   <section hidden id="radio" class="interior" aria-label="Radio transmission">
+    <span class="mono">Channel 07 &nbsp; / &nbsp; 22:42 UTC</span>
+    <h2>TOC to Gate 04</h2>
+    <div id="waveform" aria-hidden="true"></div>
+    <audio controls preload="metadata" aria-label="TOC recording" src="./assets/uiu/gate-04.wav"></audio>
+    <details id="transcript"><summary>Read transcript</summary>
+     <p>“Gate four, this is TOC. Two people just answered to Kite. Check the pulse on the original wrist beacon. The copy can repeat the name, but it always gets the rhythm wrong. Check the service mark under ultraviolet light. Over.”</p>
+    </details>
+   </section>
+   <section hidden id="tag" class="interior" aria-label="Service tag">
+    <span class="mono">Recovered item &nbsp; / &nbsp; 04</span>
+    <h2>Recorder service tag</h2>
+    <div class="metal">
+     <div>UIU &nbsp; / &nbsp; CAM 04 <b>REV. B</b></div>
+     <div class="engraving">Wrist beacon reader</div>
+     <div class="inside" aria-live="polite"><span id="secret" hidden>Buffer reversed. Read every recorded pulse from right to left.</span></div>
+     <div class="codebars"></div>
+    </div>
+    <button class="action" id="uv" aria-pressed="false">Scan with UV</button>
+   </section>
+  </div>
+  <aside class="ledger" aria-labelledby="book">
+   <div class="booktop"><h2 id="book">Case notes</h2><span class="mono" id="count" role="status">0 / 4</span></div>
+   <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+   <ol id="notes"></ol>
+   <button class="action" id="report" disabled>File verdict ↗</button>
+   <div class="save"><small id="save-status">Saved in this browser</small><button id="reset">Restart</button></div>
+  </aside>
+ </div>
+ <div class="endline"><span>UIU &nbsp; / &nbsp; Fictional training case</span><a href="./case-trial.html">Try The Second Tide ↗</a></div>
+</main>
+<dialog id="decision" aria-labelledby="prompt">
+ <div class="booktop"><span class="mono">Gate 04 &nbsp; / &nbsp; Incident report</span><button aria-label="Close report" class="close">×</button></div>
+ <h2 id="prompt"></h2>
+ <form id="verdict">
+  <fieldset><legend>Which return is the copy?</legend>
+   <label><input type="radio" name="suspect" value="2" required> 02 &nbsp; / &nbsp; Kite</label>
+   <label><input type="radio" name="suspect" value="4"> 04 &nbsp; / &nbsp; Kite</label>
+  </fieldset>
+  <label for="reason">How did you interpret the camera pulses?</label>
+  <select id="reason" required><option value="">Select a finding</option><option value="same">I compared them in display order.</option><option value="flip">I reversed the order before comparing.</option><option value="length">I compared the total pulse lengths.</option></select>
+  <p id="feedback" role="status"></p>
+  <button class="action">Submit verdict</button>
+ </form>
+ <div id="solved" hidden><div class="seal-stamp">Breach contained</div><p></p><button class="action close">Back to evidence</button></div>
+ <div id="restart" hidden><p>Clear this case’s notes and start a fresh run? The pulse pattern and the copy can change.</p><button id="wipe" class="action">Start new run</button></div>
+</dialog>
+</body></html>
