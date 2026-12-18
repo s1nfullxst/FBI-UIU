@@ -93,14 +93,14 @@ const calendar=section('operation-calendar','Operation calendar.','Browse the bo
 const tools=el('div',undefined,'resource-tools'),prev=el('button','Previous','resource-button'),next=el('button','Next','resource-button'),today=el('button','This month','resource-button'),monthName=el('strong');monthName.setAttribute('aria-live','polite');
 const gameLabel=el('label','Game'),game=el('select');for(const value of ['All games','ERLC','BRM5']){const o=el('option',value);o.value=value;game.append(o);}gameLabel.append(game);tools.append(prev,monthName,next,today,gameLabel);
 const status=el('p','Connecting to schedule…','resource-note');status.setAttribute('role','status');const grid=el('div',undefined,'cal-grid'),agenda=el('div');calendar.append(tools,status,grid,agenda);
-let month=new Date();month=new Date(month.getFullYear(),month.getMonth(),1);let events=null,selected=null;
+let month=new Date();month=new Date(month.getFullYear(),month.getMonth(),1);let events=null,selected=null;agenda.className='fg-agenda';
 const same=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
 function draw(){monthName.textContent=month.toLocaleDateString(undefined,{month:'long',year:'numeric'});grid.replaceChildren();agenda.replaceChildren();
 for(const name of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])grid.append(el('span',name,'cal-heading'));
 for(let i=0;i<(month.getDay()+6)%7;i++)grid.append(el('span'));
 const visible=(events||[]).filter(r=>(game.value==='All games'||r.game===game.value||r.game==='Both')&&new Date(r.starts_at).getFullYear()===month.getFullYear()&&new Date(r.starts_at).getMonth()===month.getMonth());
-for(let day=1;day<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();day++){const date=new Date(month.getFullYear(),month.getMonth(),day),matches=visible.filter(r=>same(new Date(r.starts_at),date));const button=el('button',String(day),'cal-day');button.type='button';button.setAttribute('aria-label',date.toLocaleDateString(undefined,{dateStyle:'full'})+', '+matches.length+' sessions');button.setAttribute('aria-pressed',String(selected===day));button.dataset.day=day;if(same(date,new Date()))button.classList.add('today');if(matches.length){button.classList.add('has-events');button.append(el('span',String(matches.length)+' ops','cal-count'));}button.onclick=()=>{selected=selected===day?null:day;draw();grid.querySelector('[data-day="'+day+'"]').focus();};grid.append(button);}
-if(events===null){agenda.append(el('p','The calendar will populate when the live schedule is available.'));return;}
+for(let day=1;day<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();day++){const date=new Date(month.getFullYear(),month.getMonth(),day),matches=visible.filter(r=>same(new Date(r.starts_at),date));const button=el('button',String(day),'cal-day');button.type='button';button.setAttribute('aria-label',date.toLocaleDateString(undefined,{dateStyle:'full'})+(events===null?', schedule unavailable':', '+matches.length+' sessions'));button.setAttribute('aria-pressed',String(selected===day));button.dataset.day=day;if(same(date,new Date()))button.classList.add('today');if(matches.length){button.classList.add('has-events');button.append(el('span',String(matches.length)+' ops','cal-count'));}button.onclick=()=>{selected=selected===day?null:day;draw();grid.querySelector('[data-day="'+day+'"]').focus();};grid.append(button);}
+if(events===null){agenda.append(el('h3',selected===null?'Session details':new Date(month.getFullYear(),month.getMonth(),selected).toLocaleDateString(undefined,{dateStyle:'long'})),el('p','Check Discord for the latest schedule.'));return;}
 const shown=visible.filter(r=>selected===null||new Date(r.starts_at).getDate()===selected);agenda.append(el('h3',selected===null?'Sessions this month':'Sessions on '+selected+' '+month.toLocaleDateString(undefined,{month:'long'})));
 if(!shown.length)agenda.append(el('p','No sessions in the current feed for this selection. Check Discord for the full schedule.'));
 for(const r of shown){const card=el('article',undefined,'resource-card');card.append(el('h3',r.title),el('p',new Date(r.starts_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' · '+r.game));const link=el('a','Open Discord for the briefing and sign-up');link.href='https://discord.gg/qmdEWAhBUy';card.append(link);agenda.append(card);}}
@@ -110,9 +110,24 @@ document.addEventListener('uiu-unavailable',()=>{status.textContent=events?'Conn
 const recruitment=section('recruitment','Recruitment','Find a department and contact its lead in Discord.',document.getElementById('briefings'));
 const gallery=section('gallery','Operation photos.','Community screenshots from operations and training.',document.getElementById('questions')),galleryTools=el('div',undefined,'resource-tools'),photoLabel=el('label','Category'),photoFilter=el('select');
 for(const value of ['All','Operations','Training']){const o=el('option',value);o.value=value;photoFilter.append(o);}photoLabel.append(photoFilter);galleryTools.append(photoLabel);const galleryGrid=el('div',undefined,'resource-grid'),photoNote=el('p','Loading photographs…','resource-note');photoNote.setAttribute('role','status');gallery.append(galleryTools,photoNote,galleryGrid);
-const modal=el('dialog',undefined,'photo-dialog');modal.setAttribute('aria-label','Community photograph');const close=el('button','Close photograph','resource-button'),large=el('img'),caption=el('p');close.onclick=()=>modal.close();modal.append(close,large,caption);document.body.append(modal);let photos=[];
+const modal=el('dialog',undefined,'photo-dialog');modal.setAttribute('aria-label','Community photograph');const close=el('button','Close photograph','resource-button'),large=el('img'),caption=el('p');close.onclick=()=>modal.close();modal.append(close,large,caption);document.body.append(modal);let photos=[],visiblePhotos=[],photoIndex=0;
+const photoNav=el('div',undefined,'fg-photo-nav'),back=el('button','←','resource-button'),forward=el('button','→','resource-button'),indicator=el('span',undefined,'mono');
+back.type=forward.type='button';back.setAttribute('aria-label','Previous photograph');forward.setAttribute('aria-label','Next photograph');indicator.setAttribute('aria-live','polite');
+photoNav.append(back,indicator,forward,close);modal.prepend(photoNav);
+function inspectPhoto(n){
+ if(!visiblePhotos.length)return;
+ photoIndex=(n+visiblePhotos.length)%visiblePhotos.length;
+ const p=visiblePhotos[photoIndex];
+ large.src=p.url.href;large.alt=p.caption;caption.textContent=p.caption+(p.credit?' · '+p.credit:'');
+ indicator.textContent=(photoIndex+1)+' / '+visiblePhotos.length;
+ back.disabled=forward.disabled=visiblePhotos.length<2;
+ if(!modal.open)modal.showModal();
+}
+back.onclick=()=>inspectPhoto(photoIndex-1);forward.onclick=()=>inspectPhoto(photoIndex+1);
+modal.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();inspectPhoto(photoIndex+(e.key==='ArrowRight'?1:-1))}});
 function drawPhotos(){galleryTools.hidden=photos.length===0;galleryGrid.replaceChildren();const shown=photos.filter(p=>photoFilter.value==='All'||p.category===photoFilter.value);photoNote.textContent=shown.length?shown.length+' photographs':photos.length?'No photos in this category.':'Photos coming soon';
-for(const p of shown){const card=el('figure',undefined,'resource-card'),button=el('button',undefined,'photo-button'),img=el('img',undefined,'gallery-image');img.src=p.url.href;img.alt=p.caption;img.loading='lazy';button.setAttribute('aria-label','Enlarge '+p.caption);button.append(img);button.onclick=()=>{large.src=p.url.href;large.alt=p.caption;caption.textContent=p.caption+(p.credit?' · '+p.credit:'');modal.showModal();};img.onerror=()=>{button.replaceChildren(el('p','Photo unavailable'));button.disabled=true;};card.append(button,el('figcaption',p.caption+(p.credit?' · '+p.credit:'')));galleryGrid.append(card);}}
+visiblePhotos=shown;
+for(const [index,p] of shown.entries()){const card=el('figure',undefined,'resource-card'),button=el('button',undefined,'photo-button'),img=el('img',undefined,'gallery-image');img.src=p.url.href;img.alt=p.caption;img.loading='lazy';button.setAttribute('aria-label','Enlarge '+p.caption);button.append(img);button.onclick=()=>inspectPhoto(index);button.append(el('span',String(index+1).padStart(2,'0')+' / '+p.category,'fg-photo-id'));img.onerror=()=>{button.replaceChildren(el('p','Photo unavailable'));button.disabled=true;};card.append(button,el('figcaption',p.caption+(p.credit?' · '+p.credit:'')));galleryGrid.append(card);}}
 photoFilter.onchange=drawPhotos;
 async function content(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const response=await fetch('./community-content.json',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)throw Error();const data=await response.json();if(!Array.isArray(data.recruitment)||!Array.isArray(data.gallery))throw Error();
 const published=data.recruitment.slice(0,20);
@@ -149,7 +164,13 @@ add('operation','Members',[['list','List scheduled operations.'],['view','Read a
 add('announcement','Staff',[['publish','Publish a title and message on the public website.'],['list','List announcement IDs.'],['remove','Remove a website announcement.']]);add('','Manage Roles',[['promotion','Give a new rank and optionally remove the old role; hierarchy applies.']]);add('setup','Manage Server',[['channels','Choose announcement channels.']]);add('','Manage Server',[['backup','Download a private database backup.']]);
 add('privacy','Members',[['policy','Open the policies.'],['request','Submit a data deletion request for review.']]);add('privacy','Manage Server',[['requests','List pending deletion requests.'],['erase','Permanently remove linked data after verification and explicit confirmation. External copies need separate review.']]);
 add('','Members',[['onboard','Start the UIU onboarding steps.'],['apply','Choose IA, Moderator, Training Agent or Media Team. Answer in DMs, then type submit to send your form.'],['applications status','Check the progress of your application.'],['academy exam','Take an Induction or Casework exam.'],['ia report','Send a private report to Internal Affairs or a staff complaint to the owner.']]);
-function filter(){list.replaceChildren();const q=search.value.trim().toLowerCase(),shown=commands.filter(c=>(access.value==='All'||c.permission===access.value)&&(c.name+' '+c.description).toLowerCase().includes(q));result.textContent=shown.length+(shown.length===1?' command found':' commands found');for(const c of shown){const row=el('article',undefined,'command-row');row.append(el('code',c.name),el('p',c.description),el('small',c.permission));list.append(row);}}search.oninput=filter;access.onchange=filter;filter();
+function filter(){list.replaceChildren();const q=search.value.trim().toLowerCase(),shown=commands.filter(c=>(access.value==='All'||c.permission===access.value)&&(c.name+' '+c.description).toLowerCase().includes(q));result.textContent=shown.length+(shown.length===1?' command found':' commands found');for(const c of shown){const row=el('article',undefined,'command-row'),copy=el('button','Copy','fg-copy');
+ copy.type='button';copy.setAttribute('aria-label','Copy '+c.name);
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(c.name);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1600)}
+  catch{const box=el('input');box.value=c.name;box.readOnly=true;box.setAttribute('aria-label','Copy command manually');row.firstElementChild.replaceWith(box);box.select()}
+ };
+ row.append(el('code',c.name),el('p',c.description),el('small',c.permission),copy);list.append(row);}}search.oninput=filter;access.onchange=filter;filter();
 const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label','Community resources');for(const [text,id] of [['Calendar','operation-calendar'],['Recruitment','recruitment'],['Gallery','gallery'],['Commands','command-guide']]){const a=el(id==='command-guide'?'button':'a',text,'resource-button');if(id==='command-guide'){a.type='button';a.onclick=showCommands;a.setAttribute('aria-haspopup','dialog');a.setAttribute('aria-controls','command-dialog');}else a.href='#'+id;jumps.append(a);}document.getElementById('about')?.before(jumps);
 })();
 
@@ -220,7 +241,7 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
     <p class="dashboard-note">Attendance counts confirmed participations in completed operations, not unique members.</p>
     <label for="live-game" class="mono">GAME </label><select class="live-select" id="live-game"><option value="all">All games</option><option value="ERLC">ERLC</option><option value="BRM5">BRM5</option></select>
     <p id="live-state" class="dashboard-note" role="status">Waiting for the operation schedule.</p><div class="live-list" id="live-list"></div>
-    <p class="dashboard-note">Times are shown in your local timezone. Join sessions using the bot’s Join button in Discord. Showing up to 12 upcoming sessions.</p>`;
+    <p class="dashboard-note">Times are local. Use the Join button in Discord to sign up. Up to 12 sessions appear here.</p>`;
   ops.querySelector('.section-head').after(panel);
   const badge = document.getElementById('bot-connection');
   const state = document.getElementById('live-state');
@@ -290,7 +311,7 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
     search.addEventListener('input',apply); filter.addEventListener('change',apply);
     document.getElementById('archive-reset').addEventListener('click',()=>{search.value='';filter.value='all';apply();search.focus();});
     apply();
-    const note = document.createElement('p'); note.className = 'dashboard-note'; note.textContent = 'Search the published reports below. Their closed status was confirmed on 18 October 2026; active bot cases are managed in Discord.'; tools.after(note);
+    const note = document.createElement('p'); note.className = 'dashboard-note'; note.textContent = 'Case status was last confirmed on 18 October 2026. Staff manage active cases in Discord.'; tools.after(note);
   }
 })();
 
@@ -451,9 +472,9 @@ searchEntries.push(['Leadership','UIU and FBI command, department leads and call
 for(const card of departmentCards)searchEntries.push([card.querySelector('h3').textContent,card.dataset.lookup,'unit',card.id]);
 
 leaders.forEach((card,i)=>searchEntries.push([card.querySelector('h3').textContent,card.dataset.lookup,'unit','leadership',i,card.dataset.searchTerms]));caseIndex.forEach(c=>searchEntries.push([c.title,'Published case file / '+c.dateText,'archives',c.file.id]));
-searchEntries.push(['The Second Tide','Playable investigation · Practice case','trial',''],['Briefings','Roleplay scenarios','archives','briefings'],['Saved reports','Your bookmarked case files','archives','saved-reports'],['About UIU','Community overview','unit','about'],['Community','Standards and conduct','unit','community'],['Games','ERLC / BRM5','operations','games'],['Gallery','Community photos','operations','gallery'],['Case process','How investigations work','archives','experience'],['Leadership','Directory of directors and department leads','unit','leadership']);
+searchEntries.push(['Operation Doppelgänger','Doppelganger · Unknown signal at Gate 04 · Interactive investigation','trial','doppelganger'],['The Second Tide','Playable investigation · Practice case','trial',''],['Briefings','Roleplay scenarios','archives','briefings'],['Saved reports','Your bookmarked case files','archives','saved-reports'],['About UIU','Community overview','unit','about'],['Community','Standards and conduct','unit','community'],['Games','ERLC / BRM5','operations','games'],['Gallery','Community photos','operations','gallery'],['Case process','How investigations work','archives','experience'],['Leadership','Directory of directors and department leads','unit','leadership']);
 let searchOpener=null,searchOverflow='';
-function drawSiteSearch(){searchResults.replaceChildren();const q=siteSearchInput.value.trim().toLowerCase(),rows=searchEntries.filter(r=>[r[0],r[1],r[5]].join(' ').toLowerCase().includes(q));searchStatus.textContent=rows.length+' '+(rows.length===1?'result':'results')+(rows.length>10?' (showing the first 10)':'');for(const [title,description,page,id,leader] of rows.slice(0,10)){const a=page==='trial'?el('a',title):routeLink(title,page,id);if(page==='trial')a.href='./case-trial.html';a.append(el('small',description));a.addEventListener('click',()=>{if(leader!==undefined){resetLeaders();}siteSearch.close();if(leader!==undefined)requestAnimationFrame(()=>leaders[leader].querySelector('.compact-detail-button').click());});searchResults.append(a);}}
+function drawSiteSearch(){searchResults.replaceChildren();const q=siteSearchInput.value.trim().toLowerCase(),rows=searchEntries.filter(r=>[r[0],r[1],r[5]].join(' ').toLowerCase().includes(q));searchStatus.textContent=rows.length+' '+(rows.length===1?'result':'results')+(rows.length>10?' (showing the first 10)':'');for(const [title,description,page,id,leader] of rows.slice(0,10)){const a=page==='trial'?el('a',title):routeLink(title,page,id);if(page==='trial')a.href=id==='doppelganger'?'./doppelganger.html':'./case-trial.html';a.append(el('small',description));a.addEventListener('click',()=>{if(leader!==undefined){resetLeaders();}siteSearch.close();if(leader!==undefined)requestAnimationFrame(()=>leaders[leader].querySelector('.compact-detail-button').click());});searchResults.append(a);}}
 const searchSiteButton=el('button','Search site','resource-button');searchSiteButton.type='button';searchSiteButton.setAttribute('aria-haspopup','dialog');searchSiteButton.setAttribute('aria-controls',siteSearch.id);searchSiteButton.onclick=()=>{if(detailDialog.open)detailDialog.close();searchOpener=document.activeElement;searchOverflow=document.body.style.overflow;siteSearchInput.value='';drawSiteSearch();siteSearch.showModal();document.body.style.overflow='hidden';siteSearchInput.focus();};actions.prepend(searchSiteButton);siteSearchClose.onclick=()=>siteSearch.close();siteSearchInput.addEventListener('input',drawSiteSearch);siteSearch.addEventListener('close',()=>{document.body.style.overflow=searchOverflow;searchOpener?.focus();});
 
 
@@ -467,6 +488,9 @@ glossarySearch.id='glossary-search';glossarySearch.type='search';glossarySearch.
 const terms=[
  ['UIU','Unusual Incidents Unit','Our fictional unit investigates unusual incidents and brings specialist departments together for roleplay.'],
  ['IA','Internal Affairs','The internal review function, led by Shaxx. Concerns about personnel conduct, missing evidence or misuse of unusual objects should follow the server reporting process.'],
+ ['TOD','Tactical Operations Division','The ground team that coordinates a response at the scene of an unusual incident.'],
+ ['ADV','Amphibious Detachment “Vermont”','The maritime counterpart to TOD. Its scenes take place at sea and along the shore.'],
+ ['TAU','Tactical Anomalous Unit','The UIU special operations team, also known as “Deadman Hand”, handles anomalies and high-value targets in roleplay.'],
  ['M.O.O.T','Mobile Occult Operations Team','The specialist team for field-based occult and unusual-incident roleplay, led by SiloMaro.'],
  ['Anomaly','An unusual phenomenon','An object, entity or event with unexplained properties within a fictional scenario. Its details depend on the case.'],
  ['IC','In character','Actions, knowledge and conversations belonging to your roleplay character.'],
@@ -478,7 +502,16 @@ const terms=[
  ['Containment','Managing an anomalous incident','A fictional effort to secure an unusual object or limit its effects within an agreed roleplay scenario.'],
  ['Financial','Funding and financial casework','The division led by Shaxx, covering fictional unit resources and financial leads connected to anomalous incidents.']
 ];
-function drawGlossary(){glossaryGrid.replaceChildren();const q=glossarySearch.value.trim().toLowerCase(),rows=terms.filter(r=>r.join(' ').toLowerCase().includes(q));glossaryCount.textContent=rows.length+' '+(rows.length===1?'term':'terms')+' found';if(!rows.length)glossaryGrid.append(el('p','No matching terms. Try an abbreviation or another word.','saved-empty'));for(const [term,title,description] of rows){const card=el('article',undefined,'glossary-card');card.append(el('span',term,'feature-label'),el('h3',title),el('p',description));glossaryGrid.append(card);}}
+const glossaryFilters=el('div',undefined,'fg-tabs');
+glossaryFilters.setAttribute('role','group');glossaryFilters.setAttribute('aria-label','Glossary categories');
+let currentTerms=null;
+for(const [label,keys] of [['All',null],['Teams',['UIU','IA','M.O.O.T','Case Manager','Financial','TOD','TAU','ADV']],['Roleplay',['IC','OOC','Briefing','Debrief']],['Casework',['Anomaly','Case file','Containment']]]){
+ const filter=el('button',label);filter.type='button';filter.setAttribute('aria-pressed',String(!keys));
+ filter.onclick=()=>{currentTerms=keys;for(const b of glossaryFilters.children)b.setAttribute('aria-pressed',String(b===filter));drawGlossary()};
+ glossaryFilters.append(filter);
+}
+glossaryGrid.before(glossaryFilters);
+function drawGlossary(){glossaryGrid.replaceChildren();const q=glossarySearch.value.trim().toLowerCase(),rows=terms.filter(r=>(!currentTerms||currentTerms.includes(r[0]))&&r.join(' ').toLowerCase().includes(q));glossaryCount.textContent=rows.length+' '+(rows.length===1?'term':'terms')+' found';if(!rows.length)glossaryGrid.append(el('p','No terms match. Try another word or choose All.','saved-empty'));for(const [term,title,description] of rows){const card=el('article',undefined,'glossary-card');card.append(el('span',term,'feature-label'),el('h3',title),el('p',description));glossaryGrid.append(card);}}
 glossarySearch.addEventListener('input',drawGlossary);drawGlossary();
 const savedReports=deskSection('saved-reports','Saved reports.','Keep published case reports handy. Saved reports stay in this browser and do not change the case or its status.','archives'),savedNote=el('p',undefined,'desk-result'),savedGrid=el('div',undefined,'resource-grid');savedNote.setAttribute('role','status');savedReports.append(savedNote,savedGrid);
 const readingRows=caseIndex.map(row=>({...row,key:row.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')}));
@@ -618,14 +651,14 @@ function render(navigate=false,keepTeamFocus=false){
  document.dispatchEvent(new CustomEvent('uiu-route',{detail:{page,id}}));
  if(target?.matches('details.public-case')){document.getElementById('archive-reset')?.click();target.open=true;}
  if(keepTeamFocus)return;
- if(target&&!target.closest('[hidden]')){requestAnimationFrame(()=>{if(target.matches('details.public-case,.resource-view,.nw-opening,.trial-promo'))target.scrollIntoView({block:'start',behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});});}
+ if(target&&!target.closest('[hidden]')){requestAnimationFrame(()=>{if(target.matches('details.public-case,.nw-opening,.trial-promo,.fg-practice'))target.scrollIntoView({block:'start',behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});});}
  else if(navigate){window.scrollTo({top:0,behavior:'instant'});}
  if(navigate){const focusTarget=page==='home'&&submenu.hidden?main.querySelector('.hero h1'):pageTitle;focusTarget?.setAttribute('tabindex','-1');focusTarget?.focus({preventScroll:true});}
 }
 document.addEventListener('click',event=>{
  const a=event.target.closest?.('a[data-uiu-route]');if(!a||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  event.preventDefault();
- const switching=a.classList.contains('nw-tab');
+ const switching=a.classList.contains('nw-tab')||a.closest('.resource-switch')!==null;
  if(detailDialog.open)detailDialog.close();
  if(a.href!==location.href)history.pushState({},'',a.href);
  render(true,switching);

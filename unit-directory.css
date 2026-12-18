@@ -1,20 +1,20 @@
 /* Shared shell for unit pages. Keep Nightwatch's theme and motion preference. */
-.nw-directory .site-page-heading{
+.has-sections .site-page-heading{
  position:relative;isolation:isolate;overflow:hidden;
 }
-.portal.nw-directory .site-page-heading{padding:30px 0 29px;margin:0 0 28px;background:radial-gradient(ellipse 42% 200% at 79% 63%,#13374380,transparent 82%);border-bottom-color:#2b4853}
-.nw-directory .site-page-heading .mono,.nw-kicker{display:flex;align-items:center;gap:12px;letter-spacing:.13em;text-transform:uppercase;font:600 .75rem/1.45 var(--code);color:var(--gold)}
-.nw-directory .site-page-heading .mono:before{content:'';display:block;width:24px;height:10px;transform:skewX(-29deg);margin-left:3px;background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 8px)}
-.portal.nw-directory .site-page-heading h1{font-size:clamp(3.35rem,5vw,4.7rem);margin-block:8px;line-height:1}
-.portal.nw-directory .site-page-heading p{font-size:1rem;color:#c1d1dc;max-width:65%}
-.portal.nw-directory .site-page-heading:after{top:-31%;bottom:-33%;right:8%;opacity:.4}
-.portal.nw-directory .site-page-heading:before{opacity:.5;mask-image:linear-gradient(90deg,transparent 19%,black 89%)}
+.portal.has-sections .site-page-heading{padding:30px 0 29px;margin:0 0 28px;background:radial-gradient(ellipse 42% 200% at 79% 63%,#13374380,transparent 82%);border-bottom-color:#2b4853}
+.has-sections .site-page-heading .mono,.nw-kicker{display:flex;align-items:center;gap:12px;letter-spacing:.13em;text-transform:uppercase;font:600 .75rem/1.45 var(--code);color:var(--gold)}
+.has-sections .site-page-heading .mono:before{content:'';display:block;width:24px;height:10px;transform:skewX(-29deg);margin-left:3px;background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 8px)}
+.portal.has-sections .site-page-heading h1{font-size:clamp(3.35rem,5vw,4.7rem);margin-block:8px;line-height:1}
+.portal.has-sections .site-page-heading p{font-size:1rem;color:#c1d1dc;max-width:65%}
+.portal.has-sections .site-page-heading:after{top:-31%;bottom:-33%;right:8%;opacity:.4}
+.portal.has-sections .site-page-heading:before{opacity:.5;mask-image:linear-gradient(90deg,transparent 19%,black 89%)}
 .nw-egress{display:none}
-.nw-directory .nw-egress{display:block;position:absolute;inset:-31% 8% -33% auto;aspect-ratio:1;border:1px solid #7fd8cd55;outline:1px solid #6abfb52a;outline-offset:16px;z-index:-1;border-radius:50%}
+.has-sections .nw-egress{display:block;position:absolute;inset:-31% 8% -33% auto;aspect-ratio:1;border:1px solid #7fd8cd55;outline:1px solid #6abfb52a;outline-offset:16px;z-index:-1;border-radius:50%}
 .nw-egress:before,.nw-egress:after{content:'';position:absolute;inset:-6px;background:repeating-conic-gradient(#b3fded8f 0 .45deg,transparent .6deg 3deg);border-radius:50%;mask-image:radial-gradient(circle closest-side,transparent calc(100% - 5px),black calc(100% - 4px))}
 .nw-egress:after{inset:-20px;background:conic-gradient(transparent 25deg,#81e8d5b3 68deg,transparent 68.5deg 205deg,#80dbcbcf 248deg,transparent 248.5deg);mask-image:radial-gradient(circle closest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
 .fx-on .nw-egress:after{animation:compass-turn 26s linear infinite reverse!important}
-.nw-directory .subpage-menu{scrollbar-width:thin}
+.has-sections .subpage-menu{scrollbar-width:thin}
 .portal.nw-directory main>section:is(#leadership,#departments,#recruitment){min-width:0;padding:0 0 56px}
 .nw-icon,.nw-patch{display:inline-grid;flex:none;place-items:center;vertical-align:middle}
 .nw-icon svg{width:18px;height:18px}.nw-patch svg{width:32px;height:32px}
@@ -193,9 +193,9 @@ html:has(.nw-viewer[open]){overflow:hidden}
  .portal #leadership .leadership.nw-specialists{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:980px){
- .portal.nw-directory .site-page-heading{padding:24px 0;margin-bottom:18px}
- .portal.nw-directory .site-page-heading:after,.nw-directory .nw-egress{right:1%;opacity:.25}
- .portal.nw-directory main select.mobile-sections:not([hidden]){margin-bottom:20px;font-size:1rem;appearance:none;background:#0b1c28 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2370e1c4' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 14px center/19px no-repeat}
+ .portal.has-sections .site-page-heading{padding:24px 0;margin-bottom:18px}
+ .portal.has-sections .site-page-heading:after,.has-sections .nw-egress{right:1%;opacity:.25}
+ .portal.has-sections main select.mobile-sections:not([hidden]){margin-bottom:20px;font-size:1rem;appearance:none;background:#0b1c28 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2370e1c4' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 14px center/19px no-repeat}
 }
 @media(max-width:800px){
  .nw-tab{gap:9px;padding:10px 12px 10px 14px}
@@ -211,10 +211,10 @@ html:has(.nw-viewer[open]){overflow:hidden}
  .portal #leadership .leadership.nw-specialists{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:700px){
- .portal.nw-directory .site-page-heading{padding:20px 0 16px;margin-bottom:15px}
- .portal.nw-directory .site-page-heading h1{font-size:clamp(2.6rem,9vw,3.8rem)}
- .portal.nw-directory .site-page-heading p{max-width:94%;line-height:1.45;text-wrap:pretty}
- .portal.nw-directory .site-page-heading:after,.nw-directory .nw-egress{right:-70px;opacity:.17}
+ .portal.has-sections .site-page-heading{padding:20px 0 16px;margin-bottom:15px}
+ .portal.has-sections .site-page-heading h1{font-size:clamp(2.6rem,9vw,3.8rem)}
+ .portal.has-sections .site-page-heading p{max-width:94%;line-height:1.45;text-wrap:pretty}
+ .portal.has-sections .site-page-heading:after,.has-sections .nw-egress{right:-70px;opacity:.17}
  .nw-field{display:block}
  .nw-switches{display:flex;flex-flow:row wrap;border:0;gap:6px;padding:12px;background:#0c1b27}
  .nw-tab{display:flex;align-items:center;justify-content:center;flex:1 0 calc(25% - 5px);gap:4px;padding:6px;border:1px solid #2a4151;min-height:42px;border-radius:5px}
@@ -298,7 +298,7 @@ html:has(.nw-viewer[open]){overflow:hidden}
 .nw-switches{scroll-margin-top:12px}
 .nw-directory .nw-tab[aria-current] svg{filter:drop-shadow(0 0 6px #6ffbd35e)}
 @media(max-width:700px){
- .nw-directory .site-page-heading .mono{font-size:.75rem}
+ .has-sections .site-page-heading .mono{font-size:.75rem}
  .nw-bar .nw-text{min-height:44px}
  .nw-instructions .nw-links{padding-top:14px}
  .nw-tab{min-height:44px}
