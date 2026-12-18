@@ -89,7 +89,7 @@
  $('find-command').onclick=()=>commands.click();
  $('dept-total').textContent=document.querySelectorAll('.department-list article').length;
  const hero=$('overview'),motion=matchMedia('(prefers-reduced-motion: reduce)');
- // The terrain flows independently of the seal, text and photo reel.
+ // The compass and terrain share motion preferences, visibility and Escape.
  const canvas=hero.querySelector('.contours'),ctx=canvas?.getContext('2d');
  if(ctx){
   let width=0,height=0,scale=1,visible=false,raf=0,previous=0,elapsed=0;
@@ -155,9 +155,12 @@
   }
   function syncFlow(){
    cancelAnimationFrame(raf);raf=0;previous=0;
-   if(!visible||document.hidden||hero.hidden)return;
-   size();
-   if(!paused&&width)raf=requestAnimationFrame(frame);
+   const onscreen=visible&&!document.hidden&&!hero.hidden;
+   if(onscreen)size();
+   const running=onscreen&&!paused&&width>0;
+   if(running)ground.classList.add('compass-enabled');
+   ground.classList.toggle('compass-paused',!running);
+   if(running)raf=requestAnimationFrame(frame);
   }
   new ResizeObserver(size).observe(canvas);
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;syncFlow()}).observe(hero);

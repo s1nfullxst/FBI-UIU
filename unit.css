@@ -685,13 +685,26 @@ body .button.secondary:hover,.portal a.button.secondary:link:hover{color:var(--g
 .seal-motion .ticks{
  opacity:.9;
  background:
-  conic-gradient(from 25deg,transparent 0deg,#76ebcd 42deg,transparent 42.2deg 162deg,#76ebcd 163deg,transparent 163.2deg 251deg,#76ebcd 252deg,transparent 252.2deg),
+  conic-gradient(from 25deg,transparent 0deg,#76ebcd 42deg,transparent 42.2deg 146deg,#76ebcd 163deg,transparent 163.2deg 261deg,#76ebcd 275deg,transparent 275.2deg),
   repeating-conic-gradient(#9ccfcdba 0 .16deg,transparent .16deg 2deg);
 }
 .seal-motion .compass:after{
  content:'';position:absolute;inset:-1.6%;border-radius:50%;
  background:conic-gradient(from 8deg,transparent 0deg,#77f0d7 59deg,transparent 59.4deg 185deg,#77f0d7aa 205deg,transparent 205.5deg);
  mask-image:radial-gradient(circle closest-side,transparent calc(100% - 2px),black calc(100% - 1.5px));
+}
+/* Rotate the two rings separately and keep the seal and cardinal points upright.
+   Only syncFlow enables them, including explicit opt-in under reduced motion. */
+@keyframes compass-turn{to{transform:rotate(1turn)}}
+.seal-ground.compass-enabled .ticks{
+ animation:compass-turn 36s linear infinite !important;
+}
+.seal-ground.compass-enabled .compass:after{
+ animation:compass-turn 24s linear infinite reverse !important;
+}
+.seal-ground.compass-paused .ticks,
+.seal-ground.compass-paused .compass:after{
+ animation-play-state:paused !important;
 }
 /* Flowing terrain sits beneath the static type, seal and navigation. */
 .seal-ground.has-contours:before{display:none}
