@@ -13,7 +13,7 @@ about.before(section);
 const columns={};
 for(const [key,title,href,label] of [
  ['ops','Operations','#operations','View Ops Board'],
- ['training','Training','https://discord.gg/qmdEWAhBUy','Find training in Discord'],
+ ['training','Training','https://discord.gg/MEzEAH45Pt','Find training in Discord'],
  ['news','Announcements','#announcements','Read all announcements']]){
  const card=el('article',undefined,'week-column'),body=el('div'),link=el('a',label);link.href=href;card.append(el('h3',title),body,link);grid.append(card);columns[key]=body;
 }
@@ -103,7 +103,7 @@ for(let day=1;day<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
 if(events===null){agenda.append(el('h3',selected===null?'Session details':new Date(month.getFullYear(),month.getMonth(),selected).toLocaleDateString(undefined,{dateStyle:'long'})),el('p','Check Discord for the latest schedule.'));return;}
 const shown=visible.filter(r=>selected===null||new Date(r.starts_at).getDate()===selected);agenda.append(el('h3',selected===null?'Sessions this month':'Sessions on '+selected+' '+month.toLocaleDateString(undefined,{month:'long'})));
 if(!shown.length)agenda.append(el('p','No sessions in the current feed for this selection. Check Discord for the full schedule.'));
-for(const r of shown){const card=el('article',undefined,'resource-card');card.append(el('h3',r.title),el('p',new Date(r.starts_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' · '+r.game));const link=el('a','Open Discord for the briefing and sign-up');link.href='https://discord.gg/qmdEWAhBUy';card.append(link);agenda.append(card);}}
+for(const r of shown){const card=el('article',undefined,'resource-card');card.append(el('h3',r.title),el('p',new Date(r.starts_at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+' · '+r.game));const link=el('a','Open Discord for the briefing and sign-up');link.href='https://discord.gg/MEzEAH45Pt';card.append(link);agenda.append(card);}}
 prev.onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()-1,1);selected=null;draw();};next.onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+1,1);selected=null;draw();};today.onclick=()=>{const n=new Date();month=new Date(n.getFullYear(),n.getMonth(),1);selected=null;draw();};game.onchange=()=>{selected=null;draw();};
 document.addEventListener('uiu-stats',event=>{const rows=event.detail.activity?.upcoming_operations;if(!Array.isArray(rows)||rows.length>12||!rows.every(r=>r&&typeof r.title==='string'&&r.title.length<=100&&['ERLC','BRM5','Both'].includes(r.game)&&Number.isFinite(Date.parse(r.starts_at)))){events=null;status.textContent='Schedule unavailable. Check Discord.';}else{events=rows;status.textContent='Updated '+new Date().toLocaleTimeString()+'. Select a day to filter.';}draw();});
 document.addEventListener('uiu-unavailable',()=>{status.textContent=events?'Connection unavailable. Sessions shown are from the last successful update.':'Schedule unavailable. Check Discord.';});draw();
@@ -195,7 +195,7 @@ const jumps=el('nav',undefined,'resource-tools');jumps.setAttribute('aria-label'
   about.before(news);
   const guide = document.createElement('section'); guide.id = 'member-guide'; guide.setAttribute('aria-labelledby','guide-title');
   guide.innerHTML = `<div class="section-head"><div><span class="mono">NEW TO THE UIU?</span><h2 id="guide-title">Member guide</h2></div><p>From joining the server to your first operation: start here, then follow the community’s current instructions in Discord.</p></div>
-    <ol class="member-steps"><li><h3>Meet the community.</h3><p>Join Discord and run <code>/onboard</code>. Read the rules, verify and solve a short case to unlock your roleplay ID.</p><a href="https://discord.gg/qmdEWAhBUy" class="button" target="_blank" rel="noopener noreferrer">JOIN DISCORD &rarr;</a></li>
+    <ol class="member-steps"><li><h3>Meet the community.</h3><p>Join Discord and run <code>/onboard</code>. Read the rules, verify and solve a short case to unlock your roleplay ID.</p><a href="https://discord.gg/MEzEAH45Pt" class="button" target="_blank" rel="noopener noreferrer">JOIN DISCORD &rarr;</a></li>
     <li><h3>Find your department.</h3><p>Explore the teams and their duties. Contact the relevant department lead in Discord about openings and requirements; a listing does not mean recruitment is open.</p><a href="#departments">EXPLORE DEPARTMENTS &rarr;</a></li>
     <li><h3>Attend your first training.</h3><p>Use <code>/training sessions</code> in Discord to find a session, then <code>/training join</code> with its ID before it starts. Ask staff which training suits your department.</p><p>Check your results with <code>/training results</code>. Staff record qualifications separately.</p><a href="#uiu-week">SEE WHAT IS COMING UP &rarr;</a></li>
     <li><h3>Join your first operation.</h3><p>Check the Ops Board for upcoming sessions. Read the briefing in Discord and use the bot’s Join button before the scheduled start. Staff confirm attendance afterward.</p><a href="#operations">VIEW OPS BOARD &rarr;</a></li></ol>
@@ -399,7 +399,7 @@ for(const [key,page] of Object.entries(pages)){const a=routeLink(page.label,key)
 const recruitLink=routeLink('Recruitment','unit','recruitment');nav.append(recruitLink);
 const openButton=document.querySelector('#command-guide button');
 function commandButton(){const button=el('button','Find a command','resource-button');button.type='button';button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','command-dialog');button.onclick=()=>openButton?.click();return button;}
-const actions=el('div',undefined,'site-actions'),discord=el('a','Join Discord','button');discord.href='https://discord.gg/qmdEWAhBUy';actions.append(commandButton(),discord);nav.after(actions);
+const actions=el('div',undefined,'site-actions'),discord=el('a','Join Discord','button');discord.href='https://discord.gg/MEzEAH45Pt';actions.append(commandButton(),discord);nav.after(actions);
 const brand=document.querySelector('header .brand');if(brand){brand.href=urlFor('home');brand.dataset.uiuRoute='true';}
 const commandGuide=document.getElementById('command-guide');if(commandGuide)commandGuide.hidden=true;
 const resourceNav=document.querySelector('nav[aria-label="Community resources"]');if(resourceNav)resourceNav.remove();
